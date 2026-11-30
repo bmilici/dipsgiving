@@ -64,7 +64,7 @@ export function validateDesign(input: unknown): Design {
     shape: design.shape, x: numberField(design.x, -25, 125), y: numberField(design.y, -25, 125),
     scale: numberField(design.scale, 5, 160), rotation: numberField(design.rotation, -180, 180),
     contrast: numberField(design.contrast, 0, 100), size: numberField(design.size, 50, 250),
-    woodPreview: design.woodPreview !== false, hole: design.hole === true, includeName: design.includeName === true, includeYear: design.includeYear === true,
+    hole: design.hole === true, includeName: design.includeName === true, includeYear: design.includeYear === true,
     includeTitle: design.includeTitle === true, back: design.back === true,
   };
 }

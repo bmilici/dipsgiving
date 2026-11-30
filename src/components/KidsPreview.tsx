@@ -25,12 +25,11 @@ export function fitArtwork(drawing: Drawing, design: Design) {
 type Props = {
   drawing: Drawing;
   design: Design;
-  wood: boolean;
   labels: { child: string; title: string; year: number };
   onChange?: (design: Design) => void;
 };
 
-export default function KidsPreview({ drawing, design, wood, labels, onChange }: Props) {
+export default function KidsPreview({ drawing, design, labels, onChange }: Props) {
   const id = useId();
   const drag = useRef<{ x: number; y: number; originX: number; originY: number } | null>(null);
   const { path, review, holeFits, hx, hy, radius } = useMemo(() => drawingPlacement(drawing, design), [drawing, design]);
@@ -52,7 +51,7 @@ export default function KidsPreview({ drawing, design, wood, labels, onChange }:
     <svg viewBox="0 0 100 100" role={onChange ? "group" : "img"}
       aria-label={onChange ? "Artwork preview. Drag the drawing or use arrow keys to move it." : "Final artwork preview"}
       tabIndex={onChange ? 0 : undefined}
-      className={`mx-auto block aspect-square w-full max-w-md rounded-2xl border border-forest/15 p-1 shadow-inner ${wood ? "bg-[#fff8eb]" : "bg-white"} ${onChange ? "touch-none cursor-grab active:cursor-grabbing" : ""}`}
+      className={`mx-auto block aspect-square w-full max-w-md rounded-2xl border border-forest/15 p-1 shadow-inner bg-[#fff8eb] ${onChange ? "touch-none cursor-grab active:cursor-grabbing" : ""}`}
       onPointerDown={event => {
         if (!onChange || event.button !== 0) return;
         const matrix = event.currentTarget.getScreenCTM();
@@ -78,16 +77,16 @@ export default function KidsPreview({ drawing, design, wood, labels, onChange }:
         </pattern>
       </defs>
       {path && <>
-        <path d={path} fill={wood ? `url(#${id}-wood)` : "white"} stroke={wood ? "#965927" : "black"} strokeWidth=".65"/>
-        {wood && <path d={path} fill={`url(#${id}-grain)`}/>}
+        <path d={path} fill={`url(#${id}-wood)`} stroke="#965927" strokeWidth=".65"/>
+        <path d={path} fill={`url(#${id}-grain)`}/>
       </>}
       <g clipPath={path ? `url(#${id}-shape)` : undefined}>
         <image href={drawing.url} x={-w / 2} y={-h / 2} width={w} height={h}
-          transform={`translate(${design.x} ${design.y}) rotate(${design.rotation})`} opacity={wood ? ".84" : "1"}/>
+          transform={`translate(${design.x} ${design.y}) rotate(${design.rotation})`} opacity=".84"/>
       </g>
       {labelPositions(personalization(design, labels, "front"), "front").map(({ line, x, y, fontSize }, index) =>
-        <text key={index} x={x} y={y} fontFamily="Arial, sans-serif" textAnchor="middle" fontSize={fontSize} fill={wood ? "#452c21" : "black"}>{line}</text>)}
-      {design.hole && holeFits && <circle cx={hx} cy={hy} r={radius} fill={wood ? "#fff8eb" : "white"} stroke={wood ? "#965927" : "black"} strokeWidth=".65"/>}
+        <text key={index} x={x} y={y} fontFamily="Arial, sans-serif" textAnchor="middle" fontSize={fontSize} fill="#452c21">{line}</text>)}
+      {design.hole && holeFits && <circle cx={hx} cy={hy} r={radius} fill="#fff8eb" stroke="#965927" strokeWidth=".65"/>}
     </svg>
     {personalization(design, labels, "back").length > 0 && <p className="mt-2 text-center text-sm">Back engraving: {personalization(design, labels, "back").join(" · ")}</p>}
     {review.length > 0 && <ul aria-live="polite" className="mt-3 space-y-1 rounded-xl bg-gold/20 p-3 text-sm text-espresso">

@@ -288,7 +288,7 @@ function ArtworkDetail({ row, busy, action, close }: {
         <fieldset disabled={busy} className="space-y-4">
           <legend className="font-display text-xl text-forest">Production details</legend>
           <div className="grid items-start gap-4 md:grid-cols-2">
-            {drawing ? <KidsPreview drawing={drawing} design={design} wood labels={row} onChange={setDesign}/> : <p role="status">{previewError || "Loading editable preview…"}</p>}
+            {drawing ? <KidsPreview drawing={drawing} design={design} labels={row} onChange={setDesign}/> : <p role="status">{previewError || "Loading editable preview…"}</p>}
             <div className="grid grid-cols-2 gap-3">
               <label>Shape<select className="festival-input" value={design.shape} onChange={e => setDesign({ ...design, shape: e.target.value as ShapeId })}>{SHAPE_IDS.map(key => <option value={key} key={key}>{SHAPES[key].label}</option>)}</select></label>
               <label>Production status<select className="festival-input" disabled={changed} value={status} onChange={e => setStatus(e.target.value as Status)}>{STATUSES.map(value => <option key={value}>{value}</option>)}</select></label>

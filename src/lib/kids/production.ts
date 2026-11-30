@@ -62,10 +62,9 @@ export async function buildArtwork(png: Buffer, design: Design, labels: { child:
   const document = (content: string) => Buffer.from(`<svg ${NS} width="${precision(viewWidth * mm)}mm" height="${precision(viewHeight * mm)}mm" viewBox="${left} ${top} ${viewWidth} ${viewHeight}">${content}</svg>`);
   const production = document(art + frontLettering.elements + cut + hole);
   const back = rear.length ? document(backLettering.elements) : null;
-  const stroke = design.woodPreview ? "#965927" : "#000";
-  const wood = path ? `<path d="${path}" fill="${design.woodPreview ? "url(#doodleWood)" : "#fff"}" stroke="${stroke}" stroke-width=".65"/>${design.woodPreview ? `<path d="${path}" fill="url(#doodleGrain)"/>` : ""}` : "";
+  const wood = path ? `<path d="${path}" fill="url(#doodleWood)" stroke="#965927" stroke-width=".65"/><path d="${path}" fill="url(#doodleGrain)"/>` : "";
   const previewSource = `<svg ${NS} width="580" height="580" viewBox="0 0 100 100"><defs>${WOOD_DEFS}${path ? `<clipPath id="ornament"><path d="${path}"/></clipPath>` : ""}</defs>
-    ${wood}<g opacity="${design.woodPreview ? ".84" : "1"}" ${path ? 'clip-path="url(#ornament)"' : ""}>${art}</g>${textElements(front, design.woodPreview ? "#452c21" : "#000")}${design.hole && holeFits ? circle(stroke, design.woodPreview ? "#fff8eb" : "#fff", ".65") : ""}</svg>`;
+    ${wood}<g opacity=".84" ${path ? 'clip-path="url(#ornament)"' : ""}>${art}</g>${textElements(front, "#452c21")}${design.hole && holeFits ? circle("#965927", "#fff8eb", ".65") : ""}</svg>`;
   const preview = await sharp(Buffer.from(previewSource)).png().toBuffer();
   return { processed, preview, production, back, review };
 }

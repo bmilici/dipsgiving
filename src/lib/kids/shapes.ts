@@ -34,7 +34,6 @@ export type Design = {
   includeTitle: boolean;
   back: boolean;
   size: number;
-  woodPreview: boolean;
 };
 
 export const STATUSES = ["Submitted", "Needs Review", "Ready to Engrave", "Engraved", "Ready for Dipsgiving", "Picked Up"] as const;

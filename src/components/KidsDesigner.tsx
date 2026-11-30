@@ -10,7 +10,7 @@ import KidsPreview, { fitArtwork } from "./KidsPreview";
 
 const initialDesign = (settings: KidsSettings): Design => ({
   ...fitDesign(settings.shapes[0] ?? "ball", settings.size),
-  contrast: DEFAULT_DRAWING_CONTRAST, woodPreview: true, hole: settings.shapes[0] !== "none", includeName: false, includeYear: false, includeTitle: false, back: false,
+  contrast: DEFAULT_DRAWING_CONTRAST, hole: settings.shapes[0] !== "none", includeName: false, includeYear: false, includeTitle: false, back: false,
 });
 const blank = { parent: "", phone: "", child: "", title: "", notes: "", permission: false };
 const panel = "festival-card space-y-4 p-4 sm:p-6";
@@ -21,7 +21,6 @@ export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
   const [fields, setFields] = useState(blank);
   const [file, setFile] = useState<File | null>(null);
   const [drawing, setDrawing] = useState<Drawing | null>(null);
-  const mode = design.woodPreview ? "wood" : "bw";
   const [error, setError] = useState("");
   const [imageError, setImageError] = useState("");
   const [processing, setProcessing] = useState(false);
@@ -175,11 +174,7 @@ export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
               </section>
               <section className={panel}>
                 <h2 className={heading}>3. Make it yours</h2>
-                <div className="flex flex-wrap gap-2">
-                  {(["wood", "bw"] as const).map(value => <button type="button" key={value} aria-pressed={value === mode}
-                    className={value === mode ? "festival-button" : "festival-button-secondary"} onClick={() => setDesign({ ...design, woodPreview: value === "wood" })}>{value === "wood" ? "Wood Preview" : "Black-and-White Preview"}</button>)}
-                </div>
-                <KidsPreview drawing={drawing} design={design} wood={mode === "wood"} labels={labels} onChange={setDesign}/>
+                <KidsPreview drawing={drawing} design={design} labels={labels} onChange={setDesign}/>
                 <p className="text-sm">Drag the artwork to move it. On a keyboard, focus the preview and use the arrow keys.</p>
                 <div className="grid grid-cols-2 gap-3">
                   <label>Size <output>{Math.round(design.scale)}%</output><input className="block h-10 w-full accent-forest" type="range" min="5" max="160" value={design.scale} onChange={e => setDesign({ ...design, scale: Number(e.target.value) })}/></label>
@@ -226,7 +221,7 @@ export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
           {reviewing && drawing && <section className={panel + " mx-auto w-full max-w-xl"}>
             <h2 ref={reviewTitle} tabIndex={-1} className={heading}>Final preview</h2>
             <p>{fields.title || `${fields.child}’s drawing`} · {SHAPES[design.shape].label}</p>
-            <KidsPreview drawing={drawing} design={design} wood={mode === "wood"} labels={labels}/>
+            <KidsPreview drawing={drawing} design={design} labels={labels}/>
             {error && <p role="alert" className="text-red-800">{error}</p>}
             <div className="flex flex-wrap gap-3">
               <button type="button" className="festival-button-secondary" disabled={submitting} onClick={() => {
