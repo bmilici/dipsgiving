@@ -100,20 +100,20 @@ export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
     }
   }
 
-  async function applyCrop(crop: Crop, reducePaperMarks = adjustments.reducePaperMarks === true, refit = true) {
+  async function applyCrop(crop: Crop) {
     if (!photo || processing) return;
     const attempt = ++job.current;
     setProcessing(true);
     setImageError("");
     try {
-      const processed = await processDrawing(photo.image, design.contrast, crop, adjustments.strokes, reducePaperMarks);
+      const processed = await processDrawing(photo.image, design.contrast, crop, adjustments.strokes);
       if (job.current !== attempt) {
         URL.revokeObjectURL(processed.url);
         return;
       }
       setDrawing(processed);
-      setAdjustments({ crop, strokes: adjustments.strokes, ...(reducePaperMarks ? { reducePaperMarks: true } : {}) });
-      if (refit) setDesign(current => fitArtwork(processed, current));
+      setAdjustments({ ...adjustments, crop });
+      setDesign(current => fitArtwork(processed, current));
       setCropOpen(false);
       submissionId.current = "";
     } catch (failure) {
@@ -226,7 +226,7 @@ export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
                     <li>Avoid shadows, paper edges and background objects.</li>
                   </ul>
                 </div>
-                <p>Don&apos;t worry about making it perfect. We love seeing your child&apos;s creativity!</p>
+                <p>Don&apos;t worry about making it perfect. We&apos;ll remove any extra lines before engraving. We love seeing your child&apos;s creativity!</p>
               </aside>
               <div className={`space-y-3 rounded-xl border-2 border-dashed p-4 text-center sm:p-6 ${dragOver ? "border-burnt-orange bg-gold/20" : "border-forest/25 bg-cream/50"}`}
                 onDragOver={event => { event.preventDefault(); setDragOver(true); }}
@@ -289,11 +289,6 @@ export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
               </section>
               <section className={panel}>
                 <h2 className={heading}>3. Make it yours</h2>
-                <label className="flex min-h-11 items-center gap-2 rounded-lg bg-cream/60 px-3 text-sm font-bold">
-                  <input type="checkbox" checked={Boolean(adjustments.reducePaperMarks)} disabled={processing || cropOpen}
-                    onChange={event => void applyCrop(adjustments.crop, event.target.checked, false)}/>
-                  Reduce paper marks
-                </label>
                 <KidsPreview drawing={drawing} design={design} labels={labels} onChange={setDesign}/>
                 <p className="text-sm">Drag the artwork to move it. On a keyboard, focus the preview and use the arrow keys.</p>
                 <div className="grid grid-cols-2 gap-3">

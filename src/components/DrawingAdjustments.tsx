@@ -149,11 +149,6 @@ export default function DrawingAdjustmentEditor({ source, initial, initialSensit
         <button type="button" className={button} disabled={!strokes.length} onClick={() => record([])}>Reset Erasing</button>
       </div>
     </>}
-    {allowErasing && <label className="flex min-h-10 items-center gap-2 text-sm font-bold">
-      <input type="checkbox" checked={reducePaperMarks} onChange={event => {
-        setReducePaperMarks(event.target.checked); setTool(allowErasing ? "erase" : "preview");
-      }}/> Reduce paper marks
-    </label>}
     <label className="block text-sm font-bold">Drawing Sensitivity <span aria-hidden="true">{sensitivity}%</span>
       <input type="range" min="0" max="100" value={sensitivity} className="block h-10 w-full accent-forest"
         onChange={event => { setSensitivity(event.target.valueAsNumber); setTool(allowErasing ? "erase" : "preview"); }}/>
