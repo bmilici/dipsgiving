@@ -107,7 +107,7 @@ test("approved production configuration activates the individual-dip page entry 
   assert.ok(routes.some(rewrite => rewrite.source === "/testing/vote" && rewrite.destination === "/testing/vote.html"));
 });
 
-test("the activated production layout has no development notices or preview robots metadata", () => {
+test("the activated production layout has no development notices or preview robots metadata", async () => {
   const config = load("next.config.ts", approvedProduction).default;
   const env = { ...approvedProduction, ...config.env };
   const font = () => ({ variable: "fixture-font" });
@@ -116,11 +116,12 @@ test("the activated production layout has no development notices or preview robo
     "next/font/google": { Bree_Serif: font, Cinzel: font, DM_Sans: font, Geist_Mono: font, Inter: font, Libre_Franklin: font },
     "./globals.css": {},
     "@/components/Nav": "site-navigation",
+    "@/lib/kids/config": { navigationKidsEnabled: async () => false },
     "@/components/Footer": "site-footer",
     "@/lib/eventSchedule": { EVENT_YEAR: 2026 },
   };
   const layout = load("src/app/layout.tsx", env, imports);
-  const tree = layout.default({ children: element("page-content", { children: "Live event page" }) });
+  const tree = await layout.default({ children: element("page-content", { children: "Live event page" }) });
   assert.equal(layout.metadata.robots, undefined);
   assert.equal(layout.metadata.metadataBase.origin, "https://dipsgiving.com");
   assert.equal(nodes(tree, node => node.type === "aside").length, 0);

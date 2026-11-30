@@ -115,6 +115,10 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    match /kids_artwork/{document=**} {
+      allow read, write: if false;
+    }
+
     // Unmatched server-only session, limiter and lock collections are denied
     // by default; no guest can read or create a lookup/admin capability.
   }

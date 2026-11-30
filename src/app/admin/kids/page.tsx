@@ -1,0 +1,325 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import AdminGate from "@/components/AdminGate";
+import KidsPreview from "@/components/KidsPreview";
+import { openDrawing, type Drawing } from "@/lib/kids/browser";
+import { inkGeometry, SHAPES, SHAPE_IDS, STATUSES, type Artwork, type KidsSettings, type ShapeId, type Status } from "@/lib/kids/shapes";
+import { adminRequest } from "@/lib/rsvp/admin-client";
+
+type Row = Artwork & { deleting?: boolean };
+const asset = (id: string, key: keyof Row["files"], view = false) =>
+  `/api/admin/kids?id=${encodeURIComponent(id)}&asset=${key}${view ? "&view=1" : ""}`;
+const section = "festival-card space-y-4 p-4 sm:p-6";
+
+function csvValue(value: unknown) {
+  const raw = String(value ?? "");
+  const escaped = /^[\s\u0000-\u001f]*[=+@-]|^[\t\r\n]/.test(raw) ? "'" + raw : raw;
+  return '"' + escaped.replaceAll('"', '""') + '"';
+}
+
+function exportRows(rows: Row[]) {
+  const keys = ["id", "year", "registrationId", "parent", "phone", "child", "title", "notes", "shape", "size", "x", "y", "scale", "rotation", "contrast", "hole", "includeName", "includeYear", "includeTitle", "back", "status", "review", "adminNotes", "createdAt", "updatedAt"] as const;
+  const lines = rows.map(row => {
+    const data = { ...row, ...row.design, review: row.review.join(" | ") };
+    return keys.map(key => csvValue(data[key])).join(",");
+  });
+  const url = URL.createObjectURL(new Blob([[keys.join(","), ...lines].join("\r\n")], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "dipsgiving-kids-artwork.csv";
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export default function KidsAdminPage() {
+  return <AdminGate><KidsAdmin/></AdminGate>;
+}
+
+function KidsAdmin() {
+  const [rows, setRows] = useState<Row[]>([]);
+  const [settings, setSettings] = useState<KidsSettings | null>(null);
+  const [year, setYear] = useState("");
+  const [status, setStatus] = useState("");
+  const [parent, setParent] = useState("");
+  const [child, setChild] = useState("");
+  const [view, setView] = useState<"gallery" | "table">("gallery");
+  const [selected, setSelected] = useState("");
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false);
+  const detail = useRef<HTMLDivElement>(null);
+
+  async function reload() {
+    const result = await adminRequest("kids");
+    setRows(result.rows); setSettings(result.settings);
+  }
+
+  useEffect(() => {
+    let active = true;
+    adminRequest("kids").then(result => {
+      if (active) { setRows(result.rows); setSettings(result.settings); }
+    }).catch(failure => { if (active) setError(failure.message); });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (selected) detail.current?.focus();
+  }, [selected]);
+
+  async function action(input: Record<string, unknown> | FormData, feedback: string) {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true); setMessage(""); setError("");
+    try {
+      if (input instanceof FormData) {
+        const response = await fetch("/api/admin/kids", { method: "POST", body: input });
+        if (response.status === 401) window.dispatchEvent(new Event("dipsgiving-admin-expired"));
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "The SVG could not be uploaded.");
+      } else await adminRequest("kids", input);
+      await reload();
+      if (!(input instanceof FormData) && input.action === "delete") setSelected("");
+      setMessage(feedback);
+    } catch (failure) {
+      setError((failure as Error).message);
+      try { await reload(); } catch { /* Keep the original action error visible. */ }
+    } finally { inFlight.current = false; setBusy(false); }
+  }
+
+  const matches = rows.filter(row => (!year || String(row.year) === year) && (!status || row.status === status) &&
+    row.parent.toLowerCase().includes(parent.trim().toLowerCase()) && row.child.toLowerCase().includes(child.trim().toLowerCase()));
+  const entry = rows.find(row => row.id === selected);
+
+  return <main className="festival-page">
+    <div className="festival-container max-w-7xl space-y-5">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="font-display text-4xl text-forest">Kids&apos; Artwork</h1>
+        <Link href="/admin" className="festival-button-secondary">Admin Dashboard</Link>
+      </header>
+      {error && <p role="alert" className="rounded-xl bg-red-100 p-3 text-red-900">{error}</p>}
+      {message && <p role="status" className="rounded-xl bg-forest/10 p-3">{message}</p>}
+      {!settings && !error && <p role="status">Loading submissions…</p>}
+      {settings && <>
+        <section aria-label="Production counts" className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
+          {["Total submissions", ...STATUSES].map(item => <div key={item} className="festival-card p-3">
+            <p className="text-sm font-bold">{item}</p>
+            <p className="font-display text-2xl text-forest">{item === "Total submissions" ? rows.length : rows.filter(row => row.status === item).length}</p>
+          </div>)}
+        </section>
+        <details className={section}>
+          <summary className="cursor-pointer font-display text-xl text-forest">Workshop settings</summary>
+          <Settings key={JSON.stringify(settings)} settings={settings} busy={busy} save={value => void action({ ...value, action: "settings" }, "Settings saved.")}/>
+        </details>
+        <section className={section} aria-label="Artwork submissions">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <label>Year<select className="festival-input" value={year} onChange={e => setYear(e.target.value)}>
+              <option value="">All years</option>{Array.from(new Set(rows.map(row => row.year))).sort().reverse().map(value => <option key={value}>{value}</option>)}
+            </select></label>
+            <label>Status<select className="festival-input" value={status} onChange={e => setStatus(e.target.value)}>
+              <option value="">All statuses</option>{STATUSES.map(value => <option key={value}>{value}</option>)}
+            </select></label>
+            <label>Child<input className="festival-input" value={child} onChange={e => setChild(e.target.value)}/></label>
+            <label>Parent<input className="festival-input" value={parent} onChange={e => setParent(e.target.value)}/></label>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" aria-pressed={view === "gallery"} className={view === "gallery" ? "festival-button" : "festival-button-secondary"} onClick={() => setView("gallery")}>Gallery</button>
+            <button type="button" aria-pressed={view === "table"} className={view === "table" ? "festival-button" : "festival-button-secondary"} onClick={() => setView("table")}>Table</button>
+            <button type="button" disabled={!matches.length} className="festival-button-secondary" onClick={() => exportRows(matches)}>Export CSV</button>
+            <span className="ml-auto">{matches.length} shown</span>
+          </div>
+          {!matches.length ? <p>No matching artwork.</p> : view === "gallery" ?
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              {matches.map(row => <button key={row.id} type="button" onClick={() => setSelected(row.id)} className="festival-card overflow-hidden text-left hover:border-forest">
+                {/* Private images use the same-origin authenticated file route. */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                {!row.deleting && <img className="aspect-square w-full bg-cream/60 object-contain" src={asset(row.id, "preview", true) + "&v=" + encodeURIComponent(row.updatedAt)} alt="" loading="lazy"/>}
+                <span className="block px-3 pt-2 font-bold">{row.title || row.child}</span>
+                <span className="block px-3 pb-3 text-sm">{row.deleting ? "Deleting" : row.status}</span>
+              </button>)}
+            </div> : <div className="overflow-x-auto"><table className="w-full min-w-[680px] border-collapse text-left text-sm">
+              <thead><tr>{["Artwork", "Child", "Parent", "Year", "Shape", "Status"].map(label => <th key={label} scope="col" className="border-b border-forest/30 p-2">{label}</th>)}</tr></thead>
+              <tbody>{matches.map(row => <tr key={row.id} className="border-b border-forest/15">
+                <td className="p-2"><button type="button" className="min-h-11 font-bold text-forest underline" onClick={() => setSelected(row.id)}>{row.title || "View drawing"}</button></td>
+                <td className="p-2">{row.child}</td><td className="p-2">{row.parent}</td><td className="p-2">{row.year}</td><td className="p-2">{SHAPES[row.design.shape].label}</td><td className="p-2">{row.deleting ? "Deleting" : row.status}</td>
+              </tr>)}</tbody>
+            </table></div>}
+        </section>
+        {entry && <div ref={detail} tabIndex={-1}><ArtworkDetail key={entry.id + entry.updatedAt} row={entry} busy={busy} action={action} close={() => setSelected("")}/></div>}
+      </>}
+    </div>
+  </main>;
+}
+
+function Settings({ settings, busy, save }: { settings: KidsSettings; busy: boolean; save: (settings: KidsSettings) => void }) {
+  const [draft, setDraft] = useState(settings);
+  const initialDeadline = draft.deadline ? new Date(Date.parse(draft.deadline) - new Date(draft.deadline).getTimezoneOffset() * 60_000).toISOString().slice(0, 16) : "";
+  const change = <K extends keyof KidsSettings>(key: K, value: KidsSettings[K]) => setDraft(current => ({ ...current, [key]: value }));
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const value = String(new FormData(event.currentTarget).get("deadline") || "");
+    save({ ...draft, deadline: value ? new Date(value).toISOString() : "" });
+  }
+  return <form onSubmit={submit} className="mt-4 grid gap-3">
+    <fieldset disabled={busy} className="space-y-4">
+      <div className="flex flex-wrap gap-5">
+        <label className="flex gap-2"><input type="checkbox" checked={draft.enabled} onChange={e => change("enabled", e.target.checked)}/> Enable Kids!</label>
+        <label className="flex gap-2"><input type="checkbox" checked={draft.open} onChange={e => change("open", e.target.checked)}/> Open submissions</label>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <label>Deadline (local time)<input type="datetime-local" name="deadline" className="festival-input" defaultValue={initialDeadline}/></label>
+        {([
+          ["year", "Event year", 2020, 2100], ["maxPerChild", "Maximum per child", 1, 20],
+          ["size", "Default size (mm)", 50, 250], ["maxUpload", "Maximum upload (bytes)", 100000, 3300000],
+        ] as const).map(([key, label, min, max]) => <label key={key}>{label}<input required type="number" min={min} max={max} className="festival-input"
+          value={Number.isNaN(draft[key]) ? "" : draft[key]} onChange={e => change(key, e.target.valueAsNumber)}/></label>)}
+      </div>
+      <fieldset className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        <legend className="mb-2 font-bold">Available shapes</legend>
+        {SHAPE_IDS.map(key => <label key={key} className="flex items-center gap-2"><input type="checkbox" checked={draft.shapes.includes(key)}
+          onChange={e => change("shapes", e.target.checked ? [...draft.shapes, key] : draft.shapes.filter(value => value !== key))}/>{SHAPES[key].label}</label>)}
+      </fieldset>
+      {([
+        ["heading", "Page heading", 100], ["subtitle", "Subtitle", 160],
+        ["description", "Page description", 1500], ["closed", "Closed message", 500],
+      ] as const).map(([key, label, max]) => <label className="block" key={key}>{label}<textarea required maxLength={max} className="festival-input" rows={key === "description" ? 3 : 1}
+        value={draft[key]} onChange={e => change(key, e.target.value)}/></label>)}
+      <button type="submit" className="festival-button">Save Settings</button>
+    </fieldset>
+  </form>;
+}
+
+function ArtworkDetail({ row, busy, action, close }: {
+  row: Row; busy: boolean; action: (input: Record<string, unknown> | FormData, feedback: string) => Promise<void>; close: () => void;
+}) {
+  const [design, setDesign] = useState(row.design);
+  const [note, setNote] = useState(row.adminNotes);
+  const [status, setStatus] = useState<Status>(row.status);
+  const [drawing, setDrawing] = useState<Drawing | null>(null);
+  const [previewError, setPreviewError] = useState("");
+  const [confirm, setConfirm] = useState(false);
+  const [replacement, setReplacement] = useState<File | null>(null);
+  const [originalUrl, setOriginalUrl] = useState("");
+  const [originalError, setOriginalError] = useState(false);
+  const version = "&v=" + encodeURIComponent(row.updatedAt);
+
+  useEffect(() => {
+    if (row.deleting) return;
+    let active = true;
+    let url = "";
+    const controller = new AbortController();
+    fetch(asset(row.id, "processed", true) + version, { signal: controller.signal }).then(async response => {
+      if (!response.ok) throw new Error();
+      const png = await response.blob();
+      const blobUrl = URL.createObjectURL(png);
+      try {
+        const image = new Image();
+        image.src = blobUrl;
+        await image.decode();
+        if (!active) return;
+        const canvas = document.createElement("canvas");
+        canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
+        const ctx = canvas.getContext("2d")!;
+        ctx.drawImage(image, 0, 0);
+        const ink = inkGeometry(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height);
+        url = blobUrl;
+        setDrawing({ url, png, width: canvas.width, height: canvas.height, ink });
+      } finally { if (url !== blobUrl) URL.revokeObjectURL(blobUrl); }
+    }).catch(() => { if (active) setPreviewError("The editable preview could not be loaded."); });
+    return () => { active = false; controller.abort(); if (url) URL.revokeObjectURL(url); };
+  }, [row.id, row.deleting, version]);
+
+  useEffect(() => {
+    if (!row.files.original?.endsWith(".heic") || row.deleting) return;
+    let active = true;
+    let url = "";
+    const controller = new AbortController();
+    fetch(asset(row.id, "original"), { signal: controller.signal }).then(async response => {
+      if (!response.ok) throw new Error();
+      const blob = await response.blob();
+      const image = await openDrawing(new File([blob], "original.heic", { type: "image/heic" }));
+      if (!active) return;
+      const canvas = document.createElement("canvas");
+      canvas.width = image.width; canvas.height = image.height;
+      canvas.getContext("2d")!.putImageData(image, 0, 0);
+      url = canvas.toDataURL("image/png");
+      setOriginalUrl(url);
+    }).catch(() => { if (active) setOriginalError(true); });
+    return () => { active = false; controller.abort(); };
+  }, [row.id, row.deleting, row.files.original]);
+
+  const changed = Object.keys(design).some(key => design[key as keyof typeof design] !== row.design[key as keyof typeof design]);
+
+  return <section className={section}>
+    <header className="flex flex-wrap items-center justify-between gap-2">
+      <h2 className="font-display text-2xl text-forest">{row.title || `${row.child}’s drawing`}</h2>
+      <button type="button" className="festival-button-secondary" onClick={close}>Close Details</button>
+    </header>
+    <dl className="grid gap-3 sm:grid-cols-2">
+      <div><dt className="font-bold">Parent</dt><dd>{row.parent} · {row.phone}</dd></div>
+      <div><dt className="font-bold">Child</dt><dd>{row.child} · {row.year}</dd></div>
+      <div><dt className="font-bold">Parent notes</dt><dd className="whitespace-pre-wrap">{row.notes || "None"}</dd></div>
+      <div><dt className="font-bold">Parent’s chosen shape</dt><dd>{SHAPES[(row.parentDesign || row.design).shape].label}</dd></div>
+      <div><dt className="font-bold">RSVP</dt><dd>{row.registrationId || "Unlinked"}</dd></div>
+    </dl>
+    {!row.deleting && <>
+      {!row.registrationId && <button type="button" disabled={busy} className="festival-button-secondary" onClick={() => void action({ action: "link", id: row.id }, "Matching RSVP linked.")}>Link Matching RSVP</button>}
+      <div className="grid gap-3 sm:grid-cols-3">
+        {(["original", "processed", "parentPreview"] as const).map((key, index) => <figure key={key} className="overflow-hidden rounded-xl border border-forest/20">
+          {/* Private images use the same-origin authenticated file route. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {index !== 0 || !row.files.original?.endsWith(".heic") || originalUrl ? <img className="aspect-square w-full bg-cream/60 object-contain" src={index === 0 && originalUrl ? originalUrl : asset(row.id, key, true) + version} alt={["Original artwork", "Processed drawing", "Final wood preview"][index]}/> :
+            <p className="flex aspect-square items-center justify-center p-4 text-center">{originalError ? "This browser cannot display HEIC. Download the original to view it." : "Loading HEIC preview…"}</p>}
+          <figcaption className="p-2 font-bold">{["Original", "Processed", "Parent’s saved preview"][index]}</figcaption>
+        </figure>)}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {(["original", "processed", "production", "back", "replacement"] as const).filter(key => row.files[key]).map(key =>
+          <a key={key} className="festival-button-secondary" href={asset(row.id, key)}>Download {{ original: "Original", processed: "Processed", production: "Generated SVG", back: "Back SVG", replacement: "Corrected SVG" }[key]}</a>)}
+      </div>
+      {row.review.length > 0 && <ul className="rounded-xl bg-gold/20 p-3">{row.review.map(item => <li key={item}>{item}</li>)}</ul>}
+      <form onSubmit={event => {
+        event.preventDefault();
+        void action({ action: "edit", id: row.id, updatedAt: row.updatedAt, design, status, adminNotes: note }, changed ? "Design regenerated." : "Changes saved.");
+      }}>
+        <fieldset disabled={busy} className="space-y-4">
+          <legend className="font-display text-xl text-forest">Production details</legend>
+          <div className="grid items-start gap-4 md:grid-cols-2">
+            {drawing ? <KidsPreview drawing={drawing} design={design} wood labels={row} onChange={setDesign}/> : <p role="status">{previewError || "Loading editable preview…"}</p>}
+            <div className="grid grid-cols-2 gap-3">
+              <label>Shape<select className="festival-input" value={design.shape} onChange={e => setDesign({ ...design, shape: e.target.value as ShapeId })}>{SHAPE_IDS.map(key => <option value={key} key={key}>{SHAPES[key].label}</option>)}</select></label>
+              <label>Production status<select className="festival-input" disabled={changed} value={status} onChange={e => setStatus(e.target.value as Status)}>{STATUSES.map(value => <option key={value}>{value}</option>)}</select></label>
+              {([
+                ["size", "Longest side (mm)", 50, 250], ["scale", "Drawing scale (%)", 5, 160],
+                ["x", "X position", -25, 125], ["y", "Y position", -25, 125], ["rotation", "Rotation (°)", -180, 180],
+              ] as const).map(([key, label, min, max]) => <label key={key}>{label}<input required type="number" step="any" min={min} max={max} className="festival-input"
+                value={Number.isFinite(design[key]) ? design[key] : ""} onChange={e => setDesign({ ...design, [key]: e.target.valueAsNumber })}/></label>)}
+              <label className="flex items-center gap-2"><input type="checkbox" checked={design.hole} onChange={e => setDesign({ ...design, hole: e.target.checked })}/> Ornament hole</label>
+              <label className="col-span-2">Internal notes<textarea rows={3} maxLength={2000} className="festival-input" value={note} onChange={e => setNote(e.target.value)}/></label>
+              {changed && <p className="col-span-2 text-sm">Saving geometry regenerates the files and returns the design to production review.</p>}
+              <button type="submit" className="festival-button col-span-2 justify-self-start">{changed ? "Save and Regenerate" : "Save Changes"}</button>
+            </div>
+          </div>
+        </fieldset>
+      </form>
+      <form className="flex flex-wrap items-end gap-2" onSubmit={event => {
+        event.preventDefault();
+        if (!replacement) return;
+        const body = new FormData();
+        body.set("id", row.id); body.set("svg", replacement);
+        void action(body, "Corrected SVG uploaded for review.");
+      }}>
+        <label>Corrected SVG<input type="file" className="festival-input block" accept=".svg,image/svg+xml" onChange={e => setReplacement(e.target.files?.[0] || null)} required/></label>
+        <button type="submit" className="festival-button-secondary" disabled={busy || !replacement}>Upload Corrected SVG</button>
+      </form>
+    </>}
+    {confirm || row.deleting ? <div className="rounded-xl border border-red-200 bg-red-50 p-3">
+      <p className="mb-3" role="alert">Permanently delete this submission and all its artwork files?</p>
+      <div className="flex gap-2"><button type="button" disabled={busy} className="festival-button" onClick={() => void action({ action: "delete", id: row.id }, "Artwork deleted.")}>Confirm Deletion</button>
+        {!row.deleting && <button type="button" disabled={busy} className="festival-button-secondary" onClick={() => setConfirm(false)}>Cancel</button>}</div>
+    </div> : <button type="button" className="min-h-11 font-bold text-red-800 underline" disabled={busy} onClick={() => setConfirm(true)}>Delete Submission</button>}
+  </section>;
+}
