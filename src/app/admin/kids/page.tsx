@@ -387,7 +387,7 @@ function AdminDrawingEditor({ row, edited, busy, onApply, onDraftChange }: {
   if (!source) return <p role="status" className="mt-2">Loading the original drawing…</p>;
   return <>
     <DrawingAdjustmentEditor source={source.image} initial={edited?.adjustments ?? source.adjustments}
-      initialSensitivity={edited?.sensitivity ?? row.design.contrast} disabled={busy} onApply={onApply} onDraftChange={onDraftChange}/>
+      initialSensitivity={edited?.sensitivity ?? row.design.contrast} allowErasing disabled={busy} onApply={onApply} onDraftChange={onDraftChange}/>
     {edited && <p className="mt-3 text-sm">Select Save and Regenerate to save these adjustments and update the SVG.</p>}
   </>;
 }

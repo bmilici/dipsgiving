@@ -154,15 +154,21 @@ export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
           <div hidden={reviewing} className="space-y-5">
             <section className={panel}>
               <h2 className={heading}>1. Upload a drawing</h2>
-              <aside className="rounded-xl bg-cream/60 p-4">
-                <h3 className="font-display text-lg text-forest">Tips for the Best Ornament!</h3>
-                <ul className="mt-2 list-disc space-y-1 pl-5 text-sm sm:grid sm:grid-cols-2 sm:gap-x-6">
-                  <li>Use plain white, unlined paper.</li>
-                  <li>Use a dark marker or pen.</li>
-                  <li>Keep the drawing centered with space around the edges.</li>
-                  <li>Take the picture directly from above.</li>
-                  <li>Avoid shadows and objects in the background.</li>
-                </ul>
+              <aside className="space-y-3 rounded-xl bg-cream/60 p-4">
+                <h3 className="font-display text-lg text-forest">Let&apos;s Make an Ornament!</h3>
+                <p>Help us turn your child&apos;s artwork into a wooden Christmas ornament they can color at Dipsgiving!</p>
+                <div>
+                  <p className="font-bold">For the best results:</p>
+                  <ul className="mt-2 list-disc space-y-1 pl-5 text-sm sm:grid sm:grid-cols-2 sm:gap-x-6">
+                    <li>Use plain white, unlined paper.</li>
+                    <li>Draw with a black marker or dark pen.</li>
+                    <li>Keep the drawing in the center of the page.</li>
+                    <li>Leave plenty of white space around the drawing.</li>
+                    <li>Take a picture directly above the artwork.</li>
+                    <li>Avoid shadows, paper edges and background objects.</li>
+                  </ul>
+                </div>
+                <p>Don&apos;t worry about making it perfect. We love seeing your child&apos;s creativity!</p>
               </aside>
               <div className={`space-y-3 rounded-xl border-2 border-dashed p-4 text-center sm:p-6 ${dragOver ? "border-burnt-orange bg-gold/20" : "border-forest/25 bg-cream/50"}`}
                 onDragOver={event => { event.preventDefault(); setDragOver(true); }}

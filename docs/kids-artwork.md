@@ -11,7 +11,7 @@ In another terminal, run `npm run dev:kids`. Open `http://127.0.0.1:3031/kids` o
 
 ## Artwork adjustments
 
-Uploads are cleaned in the browser and fitted to the selected shape. Under **Adjust Drawing**, use **Crop Photo** to select the part to keep and **Eraser** to remove leftover marks from the black engraving artwork. **Apply Adjustments** updates the ornament and the artwork that will be submitted. The admin editor opens the private original with the saved crop, sensitivity, and eraser strokes. Apply changes there, then use **Save and Regenerate** to update the PNG, preview, and production SVG.
+The browser converts uploads to black engraving artwork using the drawing sensitivity setting and fits the image to the selected shape. Under **Adjust Drawing**, parents can crop the photo and preview the engraving artwork. The admin editor also includes an **Eraser** for manual cleanup. **Apply Adjustments** updates the ornament and the artwork that will be submitted. The admin editor opens the private original with the saved crop, sensitivity, and eraser strokes. Apply changes there, then use **Save and Regenerate** to update the PNG, preview, and production SVG.
 
 ## Production setup after approval
 

@@ -11,6 +11,7 @@ type Props = {
   initialSensitivity: number;
   onApply: (drawing: Drawing, adjustments: DrawingAdjustments, sensitivity: number) => void;
   onDraftChange: (dirty: boolean) => void;
+  allowErasing?: boolean;
   disabled?: boolean;
 };
 
@@ -19,8 +20,8 @@ const minimumCrop = .05;
 const round = (value: number) => Math.round(value * 10000) / 10000;
 const clamp = (value: number) => round(Math.max(0, Math.min(1, value)));
 
-export default function DrawingAdjustmentEditor({ source, initial, initialSensitivity, onApply, onDraftChange, disabled }: Props) {
-  const [tool, setTool] = useState<"crop" | "erase">("crop");
+export default function DrawingAdjustmentEditor({ source, initial, initialSensitivity, onApply, onDraftChange, allowErasing = false, disabled }: Props) {
+  const [tool, setTool] = useState<"crop" | "preview" | "erase">("crop");
   const [crop, setCrop] = useState(initial.crop);
   const [selection, setSelection] = useState<Crop | null>(null);
   const [sensitivity, setSensitivity] = useState(initialSensitivity);
@@ -34,6 +35,8 @@ export default function DrawingAdjustmentEditor({ source, initial, initialSensit
   const stroke = useRef<EraserStroke | null>(null);
   const active = useRef(true);
   const strokes = history[index];
+  const cropping = tool === "crop";
+  const erasing = tool === "erase";
   const pointCount = strokes.reduce((count, item) => count + item.points.length, 0);
 
   useEffect(() => {
@@ -79,7 +82,7 @@ export default function DrawingAdjustmentEditor({ source, initial, initialSensit
     if (tool === "crop") {
       cropStart.current = point(event, false);
       setSelection(rectangle(cropStart.current, cropStart.current));
-    } else {
+    } else if (erasing) {
       if (pointCount >= MAX_ERASER_POINTS || strokes.length >= MAX_ERASER_STROKES) {
         setError("Eraser limit reached. Undo or reset a stroke to continue.");
         return;
@@ -87,7 +90,7 @@ export default function DrawingAdjustmentEditor({ source, initial, initialSensit
       const item = { size: diameter / 100, points: [point(event, true)] };
       stroke.current = item;
       eraseStroke(canvas.current!.getContext("2d")!, source, crop, item);
-    }
+    } else return;
     event.currentTarget.setPointerCapture(event.pointerId);
     setError("");
   }
@@ -140,13 +143,14 @@ export default function DrawingAdjustmentEditor({ source, initial, initialSensit
   return <fieldset className="mt-3 space-y-4" disabled={disabled || working}>
     <div className="flex flex-wrap gap-2">
       <button type="button" aria-pressed={tool === "crop"} className={tool === "crop" ? "festival-button" : button} onClick={() => setTool("crop")}>Crop Photo</button>
-      <button type="button" aria-pressed={tool === "erase"} className={tool === "erase" ? "festival-button" : button} onClick={() => setTool("erase")}>Eraser</button>
+      {!allowErasing && <button type="button" aria-pressed={tool === "preview"} className={tool === "preview" ? "festival-button" : button} onClick={() => setTool("preview")}>Engraving Artwork</button>}
+      {allowErasing && <button type="button" aria-pressed={erasing} className={tool === "erase" ? "festival-button" : button} onClick={() => setTool("erase")}>Eraser</button>}
     </div>
     <p className="text-sm">{tool === "crop" ? "Drag a box around the part of the photo to keep, or adjust the crop edges below." :
-      "Brush over unwanted marks with your finger or mouse. The black marks shown here are the engraving artwork."}</p>
-    <div role="group" aria-label={tool === "crop" ? "Crop area" : "Engraving artwork eraser"}
+      erasing ? "Brush over unwanted marks with your finger or mouse." : "The black marks shown here are the engraving artwork."}</p>
+    <div role="group" aria-label={cropping ? "Crop area" : erasing ? "Engraving artwork eraser" : "Engraving artwork"}
       style={{ width: `min(100%, ${area.width}px, ${65 * area.width / area.height}vh)` }}
-      className={`relative mx-auto touch-none overflow-hidden rounded-lg bg-white ring-1 ring-forest/30 ${tool === "erase" ? "cursor-crosshair" : "cursor-cell"}`}
+      className={`relative mx-auto overflow-hidden rounded-lg bg-white ring-1 ring-forest/30 ${erasing ? "touch-none cursor-crosshair" : cropping ? "touch-none cursor-cell" : ""}`}
       onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish}>
       <canvas ref={canvas} className="block h-auto w-full" role="img" aria-label={tool === "crop" ? "Uploaded photo" : "Black-and-white engraving preview"}/>
       {tool === "crop" && <div aria-hidden="true" className="pointer-events-none absolute border-2 border-white shadow-[0_0_0_100vmax_#21170566]"
@@ -164,7 +168,7 @@ export default function DrawingAdjustmentEditor({ source, initial, initialSensit
         })}
       </div>
       <button type="button" className={button} onClick={() => setCrop(FULL_PHOTO)}>Reset Crop</button>
-    </> : <>
+    </> : erasing && <>
       <label className="block text-sm font-bold">Eraser Size <span aria-hidden="true">{diameter}%</span>
         <input type="range" min=".5" max="12" step=".5" value={diameter} className="block h-10 w-full accent-forest" onChange={event => setDiameter(event.target.valueAsNumber)}/>
       </label>
@@ -176,7 +180,7 @@ export default function DrawingAdjustmentEditor({ source, initial, initialSensit
     </>}
     <label className="block text-sm font-bold">Drawing Sensitivity <span aria-hidden="true">{sensitivity}%</span>
       <input type="range" min="0" max="100" value={sensitivity} className="block h-10 w-full accent-forest"
-        onChange={event => { setSensitivity(event.target.valueAsNumber); setTool("erase"); }}/>
+        onChange={event => { setSensitivity(event.target.valueAsNumber); setTool(allowErasing ? "erase" : "preview"); }}/>
     </label>
     <div className="flex flex-wrap gap-2">
       <button type="button" className="festival-button" disabled={!dirty} onClick={() => void apply()}>{working ? "Applying…" : "Apply Adjustments"}</button>
