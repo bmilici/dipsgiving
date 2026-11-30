@@ -100,20 +100,20 @@ export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
     }
   }
 
-  async function applyCrop(crop: Crop) {
+  async function applyCrop(crop: Crop, reducePaperMarks = adjustments.reducePaperMarks === true, refit = true) {
     if (!photo || processing) return;
     const attempt = ++job.current;
     setProcessing(true);
     setImageError("");
     try {
-      const processed = await processDrawing(photo.image, design.contrast, crop, adjustments.strokes, adjustments.reducePaperMarks);
+      const processed = await processDrawing(photo.image, design.contrast, crop, adjustments.strokes, reducePaperMarks);
       if (job.current !== attempt) {
         URL.revokeObjectURL(processed.url);
         return;
       }
       setDrawing(processed);
-      setAdjustments({ ...adjustments, crop });
-      setDesign(current => fitArtwork(processed, current));
+      setAdjustments({ crop, strokes: adjustments.strokes, ...(reducePaperMarks ? { reducePaperMarks: true } : {}) });
+      if (refit) setDesign(current => fitArtwork(processed, current));
       setCropOpen(false);
       submissionId.current = "";
     } catch (failure) {
@@ -289,6 +289,11 @@ export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
               </section>
               <section className={panel}>
                 <h2 className={heading}>3. Make it yours</h2>
+                <label className="flex min-h-11 items-center gap-2 rounded-lg bg-cream/60 px-3 text-sm font-bold">
+                  <input type="checkbox" checked={Boolean(adjustments.reducePaperMarks)} disabled={processing || cropOpen}
+                    onChange={event => void applyCrop(adjustments.crop, event.target.checked, false)}/>
+                  Reduce paper marks
+                </label>
                 <KidsPreview drawing={drawing} design={design} labels={labels} onChange={setDesign}/>
                 <p className="text-sm">Drag the artwork to move it. On a keyboard, focus the preview and use the arrow keys.</p>
                 <div className="grid grid-cols-2 gap-3">
