@@ -6,6 +6,10 @@ service firebase.storage {
       return request.auth != null;
     }
 
+    match /kids_uploads/{allPaths=**} {
+      allow read, write: if false;
+    }
+
     match /kids_artwork/{allPaths=**} {
       allow read, write: if false;
     }

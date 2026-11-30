@@ -9,7 +9,7 @@ import { normalizeGuestName } from "@/lib/rsvp/validation";
 import { buildArtwork } from "./production";
 import { defaultKidsSettings, settingsRef } from "./config";
 import { MAX_ADJUSTMENTS_BYTES, MAX_ERASER_POINTS, MAX_ERASER_STROKES, MIN_CROP_SIZE, type DrawingAdjustments } from "./cleanup";
-import { MAX_PROCESSED, MAX_UPLOAD, SHAPE_IDS, isShape, settingsOpen, type Artwork, type Design, type KidsSettings } from "./shapes";
+import { MAX_PROCESSED, MAX_UPLOAD, INLINE_UPLOAD_BYTES, UPLOAD_PART_BYTES, SHAPE_IDS, isShape, settingsOpen, type Artwork, type Design, type KidsSettings } from "./shapes";
 
 export const COLLECTION = "kids_artwork";
 export const validId = (id: unknown): id is string => typeof id === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id);
@@ -118,7 +118,10 @@ export async function artworkForm(request: Request, maximum: number) {
 
 export async function originalImage(file: FormDataEntryValue | null, max: number) {
   if (!file || typeof file === "string" || file.size < 12 || file.size > max) throw new AdminError(400, "Choose an image within the upload limit.");
-  const data = Buffer.from(await file.arrayBuffer());
+  return identifyOriginal(Buffer.from(await file.arrayBuffer()));
+}
+
+async function identifyOriginal(data: Buffer) {
   const brand = data.subarray(8, 12).toString("ascii");
   if (data.subarray(4, 8).toString("ascii") === "ftyp" && /^(heic|heix|hevc|hevx|mif1|msf1)$/.test(brand)) {
     return { data, type: "image/heic", extension: "heic" };
@@ -143,13 +146,13 @@ export async function processedImage(file: FormDataEntryValue | null) {
   } catch { throw new AdminError(400, "The processed drawing is invalid."); }
 }
 
-export async function rateLimit(db: Firestore, request: Request) {
+export async function rateLimit(db: Firestore, request: Request, chunks = false) {
   const now = Date.now();
-  const ref = db.collection("_kidsRateLimits").doc(hash(adminClientKey(request)));
+  const ref = db.collection(chunks ? "_kidsUploadRateLimits" : "_kidsRateLimits").doc(hash(adminClientKey(request)));
   await db.runTransaction(async tx => {
     const data = (await tx.get(ref)).data();
     const active = data && data.ends > now;
-    if (active && data.count >= 15) throw new AdminError(429, "Too many submissions from this connection. Please try again later.", 900);
+    if (active && data.count >= (chunks ? 90 : 15)) throw new AdminError(429, "Too many submissions from this connection. Please try again later.", 900);
     const ends = active ? data.ends : now + 900_000;
     tx.set(ref, { count: active ? data.count + 1 : 1, ends, delete_after: new Date(ends) });
   });
@@ -181,11 +184,60 @@ export async function storeFiles(bucket: Bucket, prefix: string, generated: NonN
   return paths;
 }
 
+const uploadPrefix = (id: string, browserId: string) => `kids_uploads/${hash(`${id}:${browserId}`)}/`;
+
+function declaredUploadSize(form: FormData, max: number) {
+  const size = Number(form.get("originalSize"));
+  if (!Number.isSafeInteger(size) || size <= INLINE_UPLOAD_BYTES || size > max) {
+    throw new AdminError(400, "Choose an image within the upload limit.");
+  }
+  return size;
+}
+
+export async function stageArtworkPart(request: Request, db: Firestore, settings: KidsSettings) {
+  assertAdminOrigin(request);
+  if (!settingsOpen(settings)) throw new AdminError(403, settings.closed);
+  await rateLimit(db, request, true);
+  const form = await artworkForm(request, UPLOAD_PART_BYTES + 20_000);
+  const id = form.get("id");
+  const browserId = form.get("browserId");
+  const part = Number(form.get("part"));
+  const size = declaredUploadSize(form, settings.maxUpload);
+  const chunk = form.get("chunk");
+  if (!validId(id) || !validId(browserId) || !form.has("part") || !Number.isInteger(part) || part < 0 ||
+    part >= Math.ceil(size / UPLOAD_PART_BYTES) || !chunk || typeof chunk === "string" ||
+    chunk.size !== Math.min(UPLOAD_PART_BYTES, size - part * UPLOAD_PART_BYTES)) {
+    throw new AdminError(400, "The image upload part is invalid. Try uploading again.");
+  }
+  if ((await db.collection(COLLECTION).doc(id).get()).exists) return;
+  await kidsBucket().file(uploadPrefix(id, browserId) + part).save(Buffer.from(await chunk.arrayBuffer()), {
+    resumable: false, metadata: { contentType: "application/octet-stream", cacheControl: "private, no-store" },
+  });
+}
+
+async function stagedOriginal(form: FormData, max: number, prefix: string) {
+  const size = declaredUploadSize(form, max);
+  const paths = Array.from({ length: Math.ceil(size / UPLOAD_PART_BYTES) }, (_, i) => prefix + i);
+  const bucket = kidsBucket();
+  const chunks = await Promise.all(paths.map(async (path, i) => {
+    const file = bucket.file(path);
+    const expected = Math.min(UPLOAD_PART_BYTES, size - i * UPLOAD_PART_BYTES);
+    try {
+      const [meta] = await file.getMetadata();
+      if (Number(meta.size) !== expected) throw new Error();
+      const [data] = await file.download();
+      if (data.length !== expected) throw new Error();
+      return data;
+    } catch { throw new AdminError(400, "The image upload is incomplete. Try uploading again."); }
+  }));
+  return identifyOriginal(Buffer.concat(chunks, size));
+}
+
 export async function submitArtwork(request: Request, db: Firestore, settings: KidsSettings) {
   assertAdminOrigin(request);
   if (!settingsOpen(settings)) throw new AdminError(403, settings.closed);
   await rateLimit(db, request);
-  const form = await artworkForm(request, settings.maxUpload + MAX_PROCESSED + MAX_ADJUSTMENTS_BYTES + 20_000);
+  const form = await artworkForm(request, Math.min(settings.maxUpload + MAX_PROCESSED, UPLOAD_PART_BYTES) + MAX_ADJUSTMENTS_BYTES + 20_000);
   const id = form.get("id");
   const browserId = form.get("browserId");
   if (!validId(id) || !validId(browserId)) throw new AdminError(400, "Refresh the page and try submitting again.");
@@ -198,7 +250,11 @@ export async function submitArtwork(request: Request, db: Firestore, settings: K
   if (!settings.shapes.includes(design.shape)) throw new AdminError(400, "This shape is no longer available.");
   const ref = db.collection(COLLECTION).doc(id);
   if ((await ref.get()).exists) return;
-  const [original, png] = await Promise.all([originalImage(form.get("original"), settings.maxUpload), processedImage(form.get("processed"))]);
+  const staged = form.has("originalSize") ? uploadPrefix(id, browserId) : null;
+  const [original, png] = await Promise.all([
+    staged ? stagedOriginal(form, settings.maxUpload, staged) : originalImage(form.get("original"), settings.maxUpload),
+    processedImage(form.get("processed")),
+  ]);
   const generated = await buildArtwork(png, design, { child, title, year: settings.year });
   if (!generated) throw new AdminError(400, "The processed image contains no drawing.");
   const bucket = kidsBucket();
@@ -226,6 +282,8 @@ export async function submitArtwork(request: Request, db: Firestore, settings: K
       return true;
     });
     if (!created) await deleteFiles(bucket, files);
+    if (staged) await Promise.allSettled(Array.from({ length: Math.ceil(original.data.length / UPLOAD_PART_BYTES) }, (_, i) =>
+      bucket.file(staged + i).delete({ ignoreNotFound: true })));
   } catch (error) {
     await deleteFiles(bucket, files);
     throw error;

@@ -7,7 +7,7 @@ import { getCurrentEventName } from "@/lib/rsvp/event";
 import { normalizeGuestName, normalizeUsPhone } from "@/lib/rsvp/validation";
 import { buildArtwork } from "@/lib/kids/production";
 import { type DrawingAdjustments } from "@/lib/kids/cleanup";
-import { STATUSES, type Artwork } from "@/lib/kids/shapes";
+import { STATUSES, UPLOAD_PART_BYTES, type Artwork } from "@/lib/kids/shapes";
 import { kidsDb, readKidsSettings, settingsRef } from "@/lib/kids/config";
 import { artworkForm, COLLECTION, deleteFiles, kidsBucket, kidsFailure, parseAdjustments, processedImage, storeFiles, textField, validId, validateDesign, validateSettings } from "@/lib/kids/server";
 
@@ -88,11 +88,28 @@ export async function GET(request: Request) {
       const row = readEntry(await getEntry(db, url.searchParams.get("id")).get());
       const path = row.files?.[asset];
       if (row.deleting || typeof path !== "string" || !path.startsWith(`${COLLECTION}/${row.id}/`)) throw new AdminError(404);
-      const [data] = await kidsBucket().file(path).download();
+      const file = kidsBucket().file(path);
+      const part = url.searchParams.get("part");
+      let originalSize: number | undefined;
+      let range: { start: number; end: number; validation: false } | undefined;
+      if (asset === "original") {
+        originalSize = Number((await file.getMetadata())[0].size);
+        if (part !== null) {
+          const index = Number(part);
+          const start = index * UPLOAD_PART_BYTES;
+          if (!/^\d+$/.test(part) || !Number.isSafeInteger(index) || start >= originalSize) throw new AdminError(416);
+          range = { start, end: Math.min(start + UPLOAD_PART_BYTES, originalSize) - 1, validation: false };
+        } else if (originalSize > UPLOAD_PART_BYTES) {
+          throw new AdminError(413, "Download this photo from Kids’ Artwork Admin.");
+        }
+      }
+      const [data] = await file.download(range);
       const extension = path.split(".").pop() || "";
       const types: Record<string, string> = { png: "image/png", jpeg: "image/jpeg", webp: "image/webp", heic: "image/heic", svg: "image/svg+xml" };
       const inline = url.searchParams.get("view") === "1" && ["png", "jpeg", "webp"].includes(extension);
+      if (range && data.length !== range.end - range.start + 1) throw new AdminError(503, "The original photo could not be downloaded.");
       return new Response(new Uint8Array(data), { headers: {
+        ...(originalSize !== undefined ? { "X-Original-Size": String(originalSize) } : {}),
         "Content-Type": types[extension] || "application/octet-stream",
         "Content-Disposition": `${inline ? "inline" : "attachment"}; filename="${asset}-${row.id}.${extension}"`,
         "Cache-Control": "private, no-store",

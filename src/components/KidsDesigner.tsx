@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Camera, ImagePlus, UploadCloud } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ACCEPT_IMAGES, openDrawing, processDrawing, type Drawing } from "@/lib/kids/browser";
-import { DEFAULT_DRAWING_CONTRAST, fitDesign, MAX_PROCESSED, settingsOpen, SHAPES, type Design, type KidsSettings, type ShapeId } from "@/lib/kids/shapes";
+import { DEFAULT_DRAWING_CONTRAST, fitDesign, INLINE_UPLOAD_BYTES, MAX_PROCESSED, UPLOAD_PART_BYTES, settingsOpen, SHAPES, type Design, type KidsSettings, type ShapeId } from "@/lib/kids/shapes";
 import { testingAssetPath } from "@/lib/testingMode";
 import { FULL_PHOTO, type Crop, type DrawingAdjustments } from "@/lib/kids/cleanup";
 import CropEditor from "./CropEditor";
@@ -157,14 +157,31 @@ export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
     body.set("browserId", browserId.current);
     body.set("design", JSON.stringify(design));
     body.set("adjustments", JSON.stringify(adjustments));
-    body.set("original", file);
+
     body.set("processed", drawing.png, "drawing.png");
     try {
-      const response = await fetch(testingAssetPath("/api/kids"), { method: "POST", body });
-      if (response.status === 413) throw new Error("The upload was too large. Choose a smaller photo.");
-      if (!response.headers.get("content-type")?.includes("application/json")) throw new Error("The drawing could not be submitted. Please try again.");
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "The drawing could not be submitted.");
+      const endpoint = testingAssetPath("/api/kids");
+      const send = async (url: string, payload: FormData) => {
+        const response = await fetch(url, { method: "POST", body: payload });
+        if (response.status === 413) throw new Error("The upload was too large. Choose a smaller photo.");
+        if (!response.headers.get("content-type")?.includes("application/json")) throw new Error("The drawing could not be submitted. Please try again.");
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "The drawing could not be submitted.");
+      };
+      if (file.size <= INLINE_UPLOAD_BYTES) body.set("original", file);
+      else {
+        body.set("originalSize", String(file.size));
+        for (let offset = 0; offset < file.size; offset += UPLOAD_PART_BYTES) {
+          const part = new FormData();
+          part.set("id", submissionId.current);
+          part.set("browserId", browserId.current);
+          part.set("originalSize", String(file.size));
+          part.set("part", String(offset / UPLOAD_PART_BYTES));
+          part.set("chunk", file.slice(offset, offset + UPLOAD_PART_BYTES));
+          await send(endpoint + "?upload=part", part);
+        }
+      }
+      await send(endpoint, body);
       setSuccess(true);
     } catch (failure) { setError((failure as Error).message); }
     finally { setSubmitting(false); pending.current = false; }

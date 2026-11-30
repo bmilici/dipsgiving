@@ -7,12 +7,32 @@ import KidsPreview, { fitArtwork } from "@/components/KidsPreview";
 import DrawingAdjustmentEditor from "@/components/DrawingAdjustments";
 import { FULL_PHOTO, type DrawingAdjustments } from "@/lib/kids/cleanup";
 import { openDrawing, type Drawing } from "@/lib/kids/browser";
-import { inkGeometry, SHAPES, SHAPE_IDS, STATUSES, type Artwork, type KidsSettings, type ShapeId, type Status } from "@/lib/kids/shapes";
+import { inkGeometry, MAX_UPLOAD, UPLOAD_PART_BYTES, SHAPES, SHAPE_IDS, STATUSES, type Artwork, type KidsSettings, type ShapeId, type Status } from "@/lib/kids/shapes";
 import { adminRequest } from "@/lib/rsvp/admin-client";
 
 type Row = Artwork & { deleting?: boolean };
 const asset = (id: string, key: keyof Row["files"], view = false) =>
   `/api/admin/kids?id=${encodeURIComponent(id)}&asset=${key}${view ? "&view=1" : ""}`;
+async function downloadOriginal(id: string, signal?: AbortSignal) {
+  const url = asset(id, "original");
+  const getPart = async (part: number) => {
+    const response = await fetch(url + "&part=" + part, { signal });
+    if (response.status === 401) window.dispatchEvent(new Event("dipsgiving-admin-expired"));
+    if (!response.ok) throw new Error("The original drawing could not be downloaded.");
+    return response;
+  };
+  const first = await getPart(0);
+  const size = Number(first.headers.get("x-original-size"));
+  if (!Number.isSafeInteger(size) || size < 1 || size > MAX_UPLOAD) throw new Error("The original drawing has an invalid file size.");
+  const firstBlob = await first.blob();
+  if (firstBlob.size === size) return firstBlob;
+  const parts = [firstBlob];
+  for (let i = 1; i < Math.ceil(size / UPLOAD_PART_BYTES); i++) parts.push(await (await getPart(i)).blob());
+  const original = new Blob(parts, { type: firstBlob.type });
+  if (original.size !== size) throw new Error("The original drawing download was incomplete.");
+  return original;
+}
+
 const section = "festival-card space-y-4 p-4 sm:p-6";
 
 function csvValue(value: unknown) {
@@ -175,7 +195,7 @@ function Settings({ settings, busy, save }: { settings: KidsSettings; busy: bool
         <label>Deadline (local time)<input type="datetime-local" name="deadline" className="festival-input" defaultValue={initialDeadline}/></label>
         {([
           ["year", "Event year", 2020, 2100], ["maxPerChild", "Maximum per child", 1, 20],
-          ["size", "Default size (mm)", 50, 250], ["maxUpload", "Maximum upload (bytes)", 100000, 3300000],
+          ["size", "Default size (mm)", 50, 250], ["maxUpload", "Maximum upload (bytes)", 100000, MAX_UPLOAD],
         ] as const).map(([key, label, min, max]) => <label key={key}>{label}<input required type="number" min={min} max={max} className="festival-input"
           value={Number.isNaN(draft[key]) ? "" : draft[key]} onChange={e => change(key, e.target.valueAsNumber)}/></label>)}
       </div>
@@ -209,6 +229,7 @@ function ArtworkDetail({ row, busy, action, close }: {
   const [replacement, setReplacement] = useState<File | null>(null);
   const [originalUrl, setOriginalUrl] = useState("");
   const [originalError, setOriginalError] = useState(false);
+  const [original, setOriginal] = useState<Blob | null>(null);
   const version = "&v=" + encodeURIComponent(row.updatedAt);
 
   useEffect(() => {
@@ -238,23 +259,36 @@ function ArtworkDetail({ row, busy, action, close }: {
   }, [row.id, row.deleting, version]);
 
   useEffect(() => {
-    if (!row.files.original?.endsWith(".heic") || row.deleting) return;
-    let active = true;
+    if (!row.files.original || row.deleting) return;
     let url = "";
     const controller = new AbortController();
-    fetch(asset(row.id, "original"), { signal: controller.signal }).then(async response => {
-      if (!response.ok) throw new Error();
-      const blob = await response.blob();
-      const image = await openDrawing(new File([blob], "original.heic", { type: "image/heic" }));
-      if (!active) return;
-      const canvas = document.createElement("canvas");
-      canvas.width = image.width; canvas.height = image.height;
-      canvas.getContext("2d")!.putImageData(image, 0, 0);
-      url = canvas.toDataURL("image/png");
-      setOriginalUrl(url);
-    }).catch(() => { if (active) setOriginalError(true); });
-    return () => { active = false; controller.abort(); };
+    downloadOriginal(row.id, controller.signal).then(async blob => {
+      if (controller.signal.aborted) return;
+      setOriginal(blob);
+      if (blob.type === "image/heic") {
+        const image = await openDrawing(new File([blob], "original.heic", { type: blob.type }));
+        if (controller.signal.aborted) return;
+        const canvas = document.createElement("canvas");
+        canvas.width = image.width; canvas.height = image.height;
+        canvas.getContext("2d")!.putImageData(image, 0, 0);
+        setOriginalUrl(canvas.toDataURL("image/png"));
+      } else {
+        url = URL.createObjectURL(blob);
+        setOriginalUrl(url);
+      }
+    }).catch(() => { if (!controller.signal.aborted) setOriginalError(true); });
+    return () => { controller.abort(); if (url) URL.revokeObjectURL(url); };
   }, [row.id, row.deleting, row.files.original]);
+
+  function saveOriginal() {
+    if (!original) return;
+    const url = URL.createObjectURL(original);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `original-${row.id}.${row.files.original?.split(".").at(-1) || "image"}`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
 
   const editedUrl = edited?.drawing.url;
   useEffect(() => () => { if (editedUrl) URL.revokeObjectURL(editedUrl); }, [editedUrl]);
@@ -279,24 +313,25 @@ function ArtworkDetail({ row, busy, action, close }: {
         {(["original", "processed", "parentPreview"] as const).map((key, index) => <figure key={key} className="overflow-hidden rounded-xl border border-forest/20">
           {/* Private images use the same-origin authenticated file route. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          {index !== 0 || !row.files.original?.endsWith(".heic") || originalUrl ? <img className="aspect-square w-full bg-cream/60 object-contain" src={index === 0 && originalUrl ? originalUrl : asset(row.id, key, true) + version} alt={["Original artwork", "Processed drawing", "Final wood preview"][index]}/> :
-            <p className="flex aspect-square items-center justify-center p-4 text-center">{originalError ? "This browser cannot display HEIC. Download the original to view it." : "Loading HEIC preview…"}</p>}
+          {index !== 0 || originalUrl ? <img className="aspect-square w-full bg-cream/60 object-contain" src={index === 0 ? originalUrl : asset(row.id, key, true) + version} alt={["Original artwork", "Processed drawing", "Final wood preview"][index]}/> :
+            <p className="flex aspect-square items-center justify-center p-4 text-center">{originalError ? "The original photo could not be displayed." : "Loading original photo…"}</p>}
           <figcaption className="p-2 font-bold">{["Original", "Processed", "Parent’s saved preview"][index]}</figcaption>
         </figure>)}
       </div>
       <div className="flex flex-wrap gap-2">
-        {(["original", "processed", "production", "back", "replacement"] as const).filter(key => row.files[key]).map(key =>
-          <a key={key} className="festival-button-secondary" href={asset(row.id, key)}>Download {{ original: "Original", processed: "Processed", production: "Generated SVG", back: "Back SVG", replacement: "Corrected SVG" }[key]}</a>)}
+        {row.files.original && <button type="button" className="festival-button-secondary" disabled={!original} onClick={saveOriginal}>Download Original</button>}
+        {(["processed", "production", "back", "replacement"] as const).filter(key => row.files[key]).map(key =>
+          <a key={key} className="festival-button-secondary" href={asset(row.id, key)}>Download {{ processed: "Processed", production: "Generated SVG", back: "Back SVG", replacement: "Corrected SVG" }[key]}</a>)}
       </div>
       {row.review.length > 0 && <ul className="rounded-xl bg-gold/20 p-3">{row.review.map(item => <li key={item}>{item}</li>)}</ul>}
       <details className="rounded-xl border border-forest/20 p-3" onToggle={event => {
         if (event.currentTarget.open) setEditingPhoto(true);
       }}>
         <summary className="min-h-8 cursor-pointer font-bold text-forest">Adjust Drawing</summary>
-        {editingPhoto && <AdminDrawingEditor row={row} edited={edited} busy={busy} onDraftChange={setAdjustmentsPending} onApply={(drawing, adjustments, sensitivity) => {
+        {editingPhoto && (original ? <AdminDrawingEditor row={row} original={original} edited={edited} busy={busy} onDraftChange={setAdjustmentsPending} onApply={(drawing, adjustments, sensitivity) => {
           setEdited({ drawing, adjustments, sensitivity });
           setDesign(current => fitArtwork(drawing, { ...current, contrast: sensitivity }));
-        }}/>}
+        }}/> : <p role={originalError ? "alert" : "status"} className="mt-2">{originalError ? "The original drawing could not be loaded." : "Loading the original drawing…"}</p>)}
       </details>
       <form onSubmit={event => {
         event.preventDefault();
@@ -354,8 +389,9 @@ function ArtworkDetail({ row, busy, action, close }: {
 
 const fullPhoto: DrawingAdjustments = { crop: FULL_PHOTO, strokes: [] };
 
-function AdminDrawingEditor({ row, edited, busy, onApply, onDraftChange }: {
+function AdminDrawingEditor({ row, original, edited, busy, onApply, onDraftChange }: {
   row: Row;
+  original: Blob;
   edited: { adjustments: DrawingAdjustments; sensitivity: number } | null;
   busy: boolean;
   onApply: (drawing: Drawing, adjustments: DrawingAdjustments, sensitivity: number) => void;
@@ -365,23 +401,18 @@ function AdminDrawingEditor({ row, edited, busy, onApply, onDraftChange }: {
   const [error, setError] = useState("");
   useEffect(() => {
     const controller = new AbortController();
-    const options = { signal: controller.signal };
-    Promise.all([
-      fetch(asset(row.id, "original"), options),
-      fetch(`/api/admin/kids?id=${encodeURIComponent(row.id)}&adjustments=1`, options),
-    ]).then(async ([photo, recipe]) => {
-      if (photo.status === 401 || recipe.status === 401) window.dispatchEvent(new Event("dipsgiving-admin-expired"));
-      if (!photo.ok || !recipe.ok) throw new Error("The original drawing could not be loaded.");
-      const blob = await photo.blob();
+    fetch(`/api/admin/kids?id=${encodeURIComponent(row.id)}&adjustments=1`, { signal: controller.signal }).then(async recipe => {
+      if (recipe.status === 401) window.dispatchEvent(new Event("dipsgiving-admin-expired"));
+      if (!recipe.ok) throw new Error("The drawing adjustments could not be loaded.");
       const extension = row.files.original?.split(".").at(-1) ?? "png";
       const [image, data] = await Promise.all([
-        openDrawing(new File([blob], `drawing.${extension}`, { type: blob.type })),
+        openDrawing(new File([original], `drawing.${extension}`, { type: original.type })),
         recipe.json(),
       ]);
       if (!controller.signal.aborted) setSource({ image, adjustments: data.adjustments ?? fullPhoto });
     }).catch((failure: Error) => { if (!controller.signal.aborted) setError(failure.message); });
     return () => controller.abort();
-  }, [row.id, row.files.original]);
+  }, [row.id, row.files.original, original]);
 
   if (error) return <p role="alert" className="mt-2 text-red-800">{error}</p>;
   if (!source) return <p role="status" className="mt-2">Loading the original drawing…</p>;
