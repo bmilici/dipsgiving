@@ -44,3 +44,24 @@ export function cleanInk(data: Uint8ClampedArray, width: number, height: number,
   }
   return result;
 }
+
+export const MIN_CROP_SIZE = .05;
+export const CROP_HANDLES = ["top-left", "top", "top-right", "right", "bottom-right", "bottom", "bottom-left", "left"] as const;
+export type CropHandle = typeof CROP_HANDLES[number];
+
+const bound = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
+
+export function moveCrop(crop: Crop, dx: number, dy: number): Crop {
+  const x = bound(dx, -crop.left, 1 - crop.right);
+  const y = bound(dy, -crop.top, 1 - crop.bottom);
+  return { left: crop.left + x, top: crop.top + y, right: crop.right + x, bottom: crop.bottom + y };
+}
+
+export function resizeCrop(crop: Crop, handle: CropHandle, dx: number, dy: number): Crop {
+  return {
+    left: handle.includes("left") ? bound(crop.left + dx, 0, crop.right - MIN_CROP_SIZE) : crop.left,
+    top: handle.includes("top") ? bound(crop.top + dy, 0, crop.bottom - MIN_CROP_SIZE) : crop.top,
+    right: handle.includes("right") ? bound(crop.right + dx, crop.left + MIN_CROP_SIZE, 1) : crop.right,
+    bottom: handle.includes("bottom") ? bound(crop.bottom + dy, crop.top + MIN_CROP_SIZE, 1) : crop.bottom,
+  };
+}

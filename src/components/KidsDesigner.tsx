@@ -6,7 +6,8 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ACCEPT_IMAGES, openDrawing, processDrawing, type Drawing } from "@/lib/kids/browser";
 import { DEFAULT_DRAWING_CONTRAST, fitDesign, MAX_PROCESSED, settingsOpen, SHAPES, type Design, type KidsSettings, type ShapeId } from "@/lib/kids/shapes";
 import { testingAssetPath } from "@/lib/testingMode";
-import { FULL_PHOTO, type DrawingAdjustments } from "@/lib/kids/cleanup";
+import { FULL_PHOTO, type Crop, type DrawingAdjustments } from "@/lib/kids/cleanup";
+import CropEditor from "./CropEditor";
 import DrawingAdjustmentEditor from "./DrawingAdjustments";
 import KidsPreview, { fitArtwork } from "./KidsPreview";
 
@@ -23,6 +24,8 @@ export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
   const [design, setDesign] = useState<Design>(() => initialDesign(settings));
   const [fields, setFields] = useState(blank);
   const [photo, setPhoto] = useState<{ image: ImageData; id: number } | null>(null);
+  const [cropOpen, setCropOpen] = useState(false);
+  const [draftCrop, setDraftCrop] = useState(FULL_PHOTO);
   const [adjustments, setAdjustments] = useState(initialAdjustments);
   const [adjusting, setAdjusting] = useState(false);
   const [adjustmentsPending, setAdjustmentsPending] = useState(false);
@@ -40,6 +43,7 @@ export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
   const submissionId = useRef("");
   const upload = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
+  const cropTitle = useRef<HTMLHeadingElement>(null);
   const reviewTitle = useRef<HTMLHeadingElement>(null);
   const successTitle = useRef<HTMLHeadingElement>(null);
   const reviewButton = useRef<HTMLButtonElement>(null);
@@ -59,6 +63,13 @@ export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
     return () => window.cancelAnimationFrame(frame);
   }, [reviewing, success]);
 
+  useEffect(() => {
+    if (!cropOpen) return;
+    const title = cropTitle.current;
+    title?.focus({ preventScroll: true });
+    title?.scrollIntoView({ block: "start", behavior: "instant" });
+  }, [cropOpen, photo?.id]);
+
   async function chooseFile(next?: File) {
     if (!next) return;
     if (next.size > settings.maxUpload) {
@@ -73,19 +84,37 @@ export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
       if (job.current !== attempt) return;
       setFile(next);
       setPhoto({ image, id: attempt });
+      setDraftCrop(FULL_PHOTO);
+      setCropOpen(true);
       setDrawing(null);
       setAdjustments(initialAdjustments);
       setAdjusting(false);
       setAdjustmentsPending(false);
       setDesign(current => ({ ...current, contrast: DEFAULT_DRAWING_CONTRAST }));
       submissionId.current = "";
-      const processed = await processDrawing(image);
+    } catch (failure) {
+      if (job.current === attempt) setImageError((failure as Error).message);
+    } finally {
+      if (job.current === attempt) setProcessing(false);
+    }
+  }
+
+  async function applyCrop(crop: Crop) {
+    if (!photo || processing) return;
+    const attempt = ++job.current;
+    setProcessing(true);
+    setImageError("");
+    try {
+      const processed = await processDrawing(photo.image, design.contrast, crop, adjustments.strokes);
       if (job.current !== attempt) {
         URL.revokeObjectURL(processed.url);
         return;
       }
       setDrawing(processed);
+      setAdjustments({ ...adjustments, crop });
       setDesign(current => fitArtwork(processed, current));
+      setCropOpen(false);
+      submissionId.current = "";
     } catch (failure) {
       if (job.current === attempt) setImageError((failure as Error).message);
     } finally {
@@ -95,7 +124,7 @@ export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
 
   function remove() {
     job.current++;
-    setProcessing(false); setPhoto(null); setAdjustments(initialAdjustments); setAdjusting(false); setAdjustmentsPending(false); setFile(null); setDrawing(null); setImageError("");
+    setProcessing(false); setPhoto(null); setCropOpen(false); setAdjustments(initialAdjustments); setAdjusting(false); setAdjustmentsPending(false); setFile(null); setDrawing(null); setImageError("");
     submissionId.current = "";
   }
 
@@ -106,7 +135,7 @@ export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!file || !drawing || processing || adjustmentsPending || pending.current) return;
+    if (!file || !drawing || processing || cropOpen || adjustmentsPending || pending.current) return;
     if (!reviewing) { setError(""); setReviewing(true); return; }
     if (drawing.png.size > MAX_PROCESSED) { setError("The processed drawing is too large. Try a simpler photo of the drawing."); return; }
     pending.current = true;
@@ -131,7 +160,8 @@ export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
   }
 
   const labels = { ...fields, year: settings.year };
-  const canReview = Boolean(drawing && !processing && !adjustmentsPending);
+  const canReview = Boolean(drawing && !processing && !cropOpen && !adjustmentsPending);
+  const needsSensitivity = cropOpen && !drawing && Boolean(imageError);
   return <main className="festival-page">
     <div className="festival-container">
       <header className="festival-page-heading">
@@ -186,14 +216,30 @@ export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
                 <input hidden type="file" ref={camera} accept="image/*" capture="environment" onChange={event => { void chooseFile(event.target.files?.[0]); event.target.value = ""; }}/>
               </div>
               {processing && <p role="status">Preparing your drawing…</p>}
+              {photo && cropOpen && <section aria-labelledby="kids-crop-title" className="space-y-4 rounded-xl border border-forest/20 p-3 sm:p-5">
+                <h3 ref={cropTitle} id="kids-crop-title" tabIndex={-1} className="scroll-mt-24 font-display text-xl text-forest">Crop your photo</h3>
+                <p className="text-sm">Drag the edges or corners to crop. Drag inside the box to move it.</p>
+                <CropEditor source={photo.image} crop={draftCrop} onChange={setDraftCrop} disabled={processing}/>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" className="festival-button" disabled={processing} onClick={() => void applyCrop(draftCrop)}>Apply Crop</button>
+                  <button type="button" className="festival-button-secondary" disabled={processing} onClick={() => {
+                    if (drawing) { setCropOpen(false); setImageError(""); }
+                    else void applyCrop(FULL_PHOTO);
+                  }}>Skip</button>
+                  <button type="button" className="festival-button-secondary" disabled={processing} onClick={() => setDraftCrop(FULL_PHOTO)}>Reset</button>
+                </div>
+              </section>}
               {imageError && <p role="alert" className="text-red-800">{imageError}</p>}
-              {photo && <details key={photo.id} className="rounded-xl border border-forest/20 p-3" onToggle={event => {
+              {photo && !cropOpen && <button type="button" className="festival-button-secondary" disabled={processing} onClick={() => {
+                setDraftCrop(adjustments.crop); setImageError(""); setCropOpen(true);
+              }}>Edit Crop</button>}
+              {photo && <details key={photo.id} hidden={cropOpen && !needsSensitivity} className="rounded-xl border border-forest/20 p-3" onToggle={event => {
                 if (event.currentTarget.open) setAdjusting(true);
               }}>
                 <summary className="min-h-8 cursor-pointer font-bold text-forest">Adjust Drawing</summary>
-                {adjusting && <DrawingAdjustmentEditor source={photo.image} initial={adjustments} initialSensitivity={design.contrast} disabled={processing} onDraftChange={setAdjustmentsPending}
+                {adjusting && <DrawingAdjustmentEditor source={photo.image} initial={needsSensitivity ? { ...adjustments, crop: draftCrop } : adjustments} initialSensitivity={design.contrast} disabled={processing} onDraftChange={setAdjustmentsPending}
                   onApply={(next, changes, sensitivity) => {
-                    setDrawing(next); setAdjustments(changes); setImageError("");
+                    setDrawing(next); setAdjustments(changes); setImageError(""); setCropOpen(false);
                     setDesign(current => fitArtwork(next, { ...current, contrast: sensitivity }));
                     submissionId.current = "";
                   }}/>}
@@ -232,7 +278,7 @@ export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
                 <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={design.hole} disabled={design.shape === "none"} onChange={event => setDesign({ ...design, hole: event.target.checked })}/> Add an ornament hole</label>
               </section>
             </div>}
-            {file && <section className={panel}>
+            {drawing && <section className={panel}>
               <h2 className={heading}>4. Submit your creation</h2>
               <div className="grid gap-4 sm:grid-cols-2">
                 {([

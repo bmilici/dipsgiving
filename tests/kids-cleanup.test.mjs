@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cleanInk, cropPixels } from "../src/lib/kids/cleanup.ts";
+import { cleanInk, cropPixels, moveCrop, resizeCrop, FULL_PHOTO } from "../src/lib/kids/cleanup.ts";
 
 function extract(width, height, pixel, sensitivity = 55) {
   const rgba = new Uint8ClampedArray(width * height * 4);
@@ -42,4 +42,18 @@ test("original low-light and background behavior stays available for manual crop
 test("the saved crop uses original-photo coordinates", () => {
   assert.deepEqual(cropPixels({ left: .125, top: .2, right: .875, bottom: .9 }, 240, 200),
     { left: 30, top: 40, width: 180, height: 140 });
+});
+
+
+test("crop corners and edges resize independently without a fixed aspect ratio", () => {
+  const crop = resizeCrop(FULL_PHOTO, "top-left", .18, .29);
+  assert.deepEqual(crop, { left: .18, top: .29, right: 1, bottom: 1 });
+  assert.deepEqual(resizeCrop(crop, "right", -.25, -.2), { ...crop, right: .75 });
+  assert.equal(resizeCrop(crop, "left", 2, 0).left, .95);
+  assert.equal(resizeCrop(crop, "top", 0, -2).top, 0);
+});
+
+test("moving the crop preserves its size and keeps every edge on the photo", () => {
+  const crop = { left: .25, top: .25, right: .75, bottom: .875 };
+  assert.deepEqual(moveCrop(crop, .75, -1), { left: .5, top: 0, right: 1, bottom: .625 });
 });

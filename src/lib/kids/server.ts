@@ -8,7 +8,7 @@ import { RSVP_LOCAL_APP, RSVP_PRODUCTION_APP } from "@/lib/rsvp/db";
 import { normalizeGuestName, normalizeUsPhone } from "@/lib/rsvp/validation";
 import { buildArtwork } from "./production";
 import { defaultKidsSettings, settingsRef } from "./config";
-import { MAX_ADJUSTMENTS_BYTES, MAX_ERASER_POINTS, MAX_ERASER_STROKES, type DrawingAdjustments } from "./cleanup";
+import { MAX_ADJUSTMENTS_BYTES, MAX_ERASER_POINTS, MAX_ERASER_STROKES, MIN_CROP_SIZE, type DrawingAdjustments } from "./cleanup";
 import { MAX_PROCESSED, MAX_UPLOAD, SHAPE_IDS, isShape, settingsOpen, type Artwork, type Design, type KidsSettings } from "./shapes";
 
 export const COLLECTION = "kids_artwork";
@@ -78,7 +78,7 @@ export function parseAdjustments(value: FormDataEntryValue | null): DrawingAdjus
   if (!input?.crop || !Array.isArray(input.strokes) || input.strokes.length > MAX_ERASER_STROKES) throw invalid();
   const { left, top, right, bottom } = input.crop;
   const coordinate = (n: number) => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 1;
-  if (![left, top, right, bottom].every(coordinate) || right - left < .0499 || bottom - top < .0499) throw invalid();
+  if (![left, top, right, bottom].every(coordinate) || right - left < MIN_CROP_SIZE - .0001 || bottom - top < MIN_CROP_SIZE - .0001) throw invalid();
   let count = 0;
   const strokes = input.strokes.map(stroke => {
     if (!stroke || !coordinate(stroke.size) || stroke.size < .005 || stroke.size > .12 ||
