@@ -41,7 +41,7 @@ export type Design = {
 
 export const STATUSES = ["Submitted", "Needs Review", "Ready to Engrave", "Engraved", "Ready for Dipsgiving", "Picked Up"] as const;
 export type Status = typeof STATUSES[number];
-export const DEFAULT_DRAWING_CONTRAST = 55;
+export const DEFAULT_DRAWING_CONTRAST = 0;
 export const MAX_UPLOAD = 20_000_000;
 export const INLINE_UPLOAD_BYTES = 3_000_000;
 export const UPLOAD_PART_BYTES = 4_000_000;

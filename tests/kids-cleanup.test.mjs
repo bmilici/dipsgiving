@@ -1,3 +1,4 @@
+import { DEFAULT_DRAWING_CONTRAST } from "../src/lib/kids/shapes.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { cleanInk, cropPixels, moveCrop, resizeCrop, FULL_PHOTO } from "../src/lib/kids/cleanup.ts";
@@ -75,4 +76,15 @@ test("optional paper cleanup removes fold and faint specks while keeping dark de
   assert.equal(at(cleaned, 20, 29), 0);
   assert.equal(at(cleaned, 26, 29), 255);
   assert.equal(at(cleaned, 33, 29), 255);
+});
+
+test("zero-sensitivity default retains dark marker and omits faint paper marks", () => {
+  assert.equal(DEFAULT_DRAWING_CONTRAST, 0);
+  const pixels = extract(40, 21, (x, y) => {
+    if (y === 10 && x > 7 && x < 20) return 76;
+    if (y === 12 && x > 24 && x < 33) return 181;
+    return 245;
+  }, DEFAULT_DRAWING_CONTRAST);
+  assert.equal(pixels[(10 * 40 + 12) * 4 + 3], 255);
+  assert.equal(pixels[(12 * 40 + 28) * 4 + 3], 0);
 });
