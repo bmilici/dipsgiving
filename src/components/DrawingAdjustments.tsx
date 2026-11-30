@@ -24,6 +24,7 @@ export default function DrawingAdjustmentEditor({ source, initial, initialSensit
   const [tool, setTool] = useState<"crop" | "preview" | "erase">(allowErasing ? "crop" : "preview");
   const [draftCrop, setCrop] = useState(initial.crop);
   const crop = allowErasing ? draftCrop : initial.crop;
+  const [reducePaperMarks, setReducePaperMarks] = useState(Boolean(initial.reducePaperMarks));
   const [sensitivity, setSensitivity] = useState(initialSensitivity);
   const [diameter, setDiameter] = useState(2.5);
   const [history, setHistory] = useState<EraserStroke[][]>([initial.strokes]);
@@ -46,7 +47,7 @@ export default function DrawingAdjustmentEditor({ source, initial, initialSensit
   useEffect(() => {
     const view = canvas.current;
     if (!view) return;
-    const image = photoCanvas(source, crop, sensitivity);
+    const image = photoCanvas(source, crop, sensitivity, reducePaperMarks);
     view.width = image.width;
     view.height = image.height;
     const ctx = view.getContext("2d")!;
@@ -55,7 +56,7 @@ export default function DrawingAdjustmentEditor({ source, initial, initialSensit
       for (const item of strokes) eraseStroke(ctx, source, crop, item);
       ctx.putImageData(engravingPixels(ctx), 0, 0);
     }
-  }, [source, crop, sensitivity, strokes, tool]);
+  }, [source, crop, sensitivity, reducePaperMarks, strokes, tool]);
 
   function point(event: PointerEvent<HTMLElement>): PhotoPoint {
     const { left, top, width, height } = event.currentTarget.getBoundingClientRect();
@@ -106,8 +107,8 @@ export default function DrawingAdjustmentEditor({ source, initial, initialSensit
     setWorking(true);
     setError("");
     try {
-      const drawing = await processDrawing(source, sensitivity, crop, strokes);
-      if (active.current) onApply(drawing, { crop, strokes }, sensitivity);
+      const drawing = await processDrawing(source, sensitivity, crop, strokes, reducePaperMarks);
+      if (active.current) onApply(drawing, recipe, sensitivity);
       else URL.revokeObjectURL(drawing.url);
     } catch (failure) {
       if (active.current) setError((failure as Error).message);
@@ -117,7 +118,8 @@ export default function DrawingAdjustmentEditor({ source, initial, initialSensit
   }
 
   const area = cropPixels(crop, source.width, source.height);
-  const dirty = sensitivity !== initialSensitivity || JSON.stringify({ crop, strokes }) !== JSON.stringify(initial);
+  const recipe: DrawingAdjustments = { crop, strokes, ...(reducePaperMarks ? { reducePaperMarks: true } : {}) };
+  const dirty = sensitivity !== initialSensitivity || JSON.stringify(recipe) !== JSON.stringify(initial);
   useEffect(() => { onDraftChange(dirty); }, [dirty, onDraftChange]);
 
   return <fieldset className="mt-3 space-y-4" disabled={disabled || working}>
@@ -146,6 +148,11 @@ export default function DrawingAdjustmentEditor({ source, initial, initialSensit
         <button type="button" className={button} disabled={!strokes.length} onClick={() => record([])}>Reset Erasing</button>
       </div>
     </>}
+    <label className="flex min-h-10 items-center gap-2 text-sm font-bold">
+      <input type="checkbox" checked={reducePaperMarks} onChange={event => {
+        setReducePaperMarks(event.target.checked); setTool(allowErasing ? "erase" : "preview");
+      }}/> Reduce paper marks
+    </label>
     <label className="block text-sm font-bold">Drawing Sensitivity <span aria-hidden="true">{sensitivity}%</span>
       <input type="range" min="0" max="100" value={sensitivity} className="block h-10 w-full accent-forest"
         onChange={event => { setSensitivity(event.target.valueAsNumber); setTool(allowErasing ? "erase" : "preview"); }}/>
@@ -153,9 +160,9 @@ export default function DrawingAdjustmentEditor({ source, initial, initialSensit
     <div className="flex flex-wrap gap-2">
       <button type="button" className="festival-button" disabled={!dirty} onClick={() => void apply()}>{working ? "Applying…" : "Apply Adjustments"}</button>
       {dirty && <button type="button" className={button} onClick={() => {
-        setCrop(initial.crop); setSensitivity(initialSensitivity); setHistory([initial.strokes]); setIndex(0); setError("");
+        setCrop(initial.crop); setSensitivity(initialSensitivity); setReducePaperMarks(Boolean(initial.reducePaperMarks)); setHistory([initial.strokes]); setIndex(0); setError("");
       }}>Discard Unapplied Changes</button>}
-      <button type="button" className={button} onClick={() => { setCrop(FULL_PHOTO); setSensitivity(DEFAULT_DRAWING_CONTRAST); record([]); setError(""); }}>Reset All Adjustments</button>
+      <button type="button" className={button} onClick={() => { setCrop(FULL_PHOTO); setSensitivity(DEFAULT_DRAWING_CONTRAST); setReducePaperMarks(false); record([]); setError(""); }}>Reset All Adjustments</button>
     </div>
     {error && <p role="alert" className="text-red-800">{error}</p>}
   </fieldset>;

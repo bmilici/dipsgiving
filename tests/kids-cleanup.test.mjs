@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { cleanInk, cropPixels, moveCrop, resizeCrop, FULL_PHOTO } from "../src/lib/kids/cleanup.ts";
 
-function extract(width, height, pixel, sensitivity = 55) {
+function extract(width, height, pixel, sensitivity = 55, reducePaperMarks = false) {
   const rgba = new Uint8ClampedArray(width * height * 4);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
@@ -10,7 +10,7 @@ function extract(width, height, pixel, sensitivity = 55) {
       rgba.set(typeof tone === "number" ? [tone, tone, tone, 255] : [...tone, 255], (y * width + x) * 4);
     }
   }
-  return cleanInk(rgba, width, height, sensitivity);
+  return cleanInk(rgba, width, height, sensitivity, reducePaperMarks);
 }
 
 test("original threshold preserves dark dots, colored ink and fine lines as black pixels", () => {
@@ -56,4 +56,23 @@ test("crop corners and edges resize independently without a fixed aspect ratio",
 test("moving the crop preserves its size and keeps every edge on the photo", () => {
   const crop = { left: .25, top: .25, right: .75, bottom: .875 };
   assert.deepEqual(moveCrop(crop, .75, -1), { left: .5, top: 0, right: 1, bottom: .625 });
+});
+
+
+test("optional paper cleanup removes fold and faint specks while keeping dark details", () => {
+  const photo = (x, y) => {
+    if (x === 20 && y === 29) return 176;
+    if (x === 26 && y === 29) return 65;
+    if (x === 33 && y >= 26 && y < 33) return 175;
+    return y < 20 ? 181 : 227;
+  };
+  const original = extract(48, 40, photo);
+  const cleaned = extract(48, 40, photo, 55, true);
+  const at = (rgba, x, y) => rgba[(y * 48 + x) * 4 + 3];
+  assert.equal(at(original, 11, 19), 255);
+  assert.equal(at(cleaned, 11, 19), 0);
+  assert.equal(at(original, 20, 29), 255);
+  assert.equal(at(cleaned, 20, 29), 0);
+  assert.equal(at(cleaned, 26, 29), 255);
+  assert.equal(at(cleaned, 33, 29), 255);
 });

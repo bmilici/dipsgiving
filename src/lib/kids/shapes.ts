@@ -34,6 +34,8 @@ export type Design = {
   includeTitle: boolean;
   back: boolean;
   backOnly?: true;
+  includeChristmas?: true;
+  backMessage?: string;
   size: number;
 };
 
@@ -43,6 +45,7 @@ export const DEFAULT_DRAWING_CONTRAST = 55;
 export const MAX_UPLOAD = 20_000_000;
 export const INLINE_UPLOAD_BYTES = 3_000_000;
 export const UPLOAD_PART_BYTES = 4_000_000;
+export const MAX_BACK_MESSAGE = 72;
 export const MAX_PROCESSED = 950_000;
 export const DEFAULT_COPY = {
   heading: "Dipsgiving Doodles",

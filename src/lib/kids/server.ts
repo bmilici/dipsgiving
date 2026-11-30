@@ -9,7 +9,7 @@ import { normalizeGuestName } from "@/lib/rsvp/validation";
 import { buildArtwork } from "./production";
 import { defaultKidsSettings, settingsRef } from "./config";
 import { MAX_ADJUSTMENTS_BYTES, MAX_ERASER_POINTS, MAX_ERASER_STROKES, MIN_CROP_SIZE, type DrawingAdjustments } from "./cleanup";
-import { MAX_PROCESSED, MAX_UPLOAD, INLINE_UPLOAD_BYTES, UPLOAD_PART_BYTES, SHAPE_IDS, isShape, settingsOpen, type Artwork, type Design, type KidsSettings } from "./shapes";
+import { MAX_BACK_MESSAGE, MAX_PROCESSED, MAX_UPLOAD, INLINE_UPLOAD_BYTES, UPLOAD_PART_BYTES, SHAPE_IDS, isShape, settingsOpen, type Artwork, type Design, type KidsSettings } from "./shapes";
 
 export const COLLECTION = "kids_artwork";
 export const validId = (id: unknown): id is string => typeof id === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id);
@@ -61,12 +61,14 @@ export function validateSettings(input: Record<string, unknown>): KidsSettings {
 export function validateDesign(input: unknown): Design {
   const design = input as Partial<Design> | null;
   if (!design || !isShape(design.shape)) throw new AdminError(400, "Choose an ornament shape.");
+  const backMessage = textField(design.backMessage, MAX_BACK_MESSAGE).replace(/\s+/g, " ");
   return {
     shape: design.shape, x: numberField(design.x, -25, 125), y: numberField(design.y, -25, 125),
     scale: numberField(design.scale, 5, 160), rotation: numberField(design.rotation, -180, 180),
     contrast: numberField(design.contrast, 0, 100), size: numberField(design.size, 50, 250),
     hole: design.hole === true, includeName: design.includeName === true, includeYear: design.includeYear === true,
     includeTitle: design.includeTitle === true, back: design.back === true, ...(design.backOnly === true ? { backOnly: true } : {}),
+    ...(design.includeChristmas === true ? { includeChristmas: true } : {}), ...(backMessage ? { backMessage } : {}),
   };
 }
 
@@ -91,7 +93,7 @@ export function parseAdjustments(value: FormDataEntryValue | null): DrawingAdjus
     });
     return { size: stroke.size, points };
   });
-  return { crop: { left, top, right, bottom }, strokes };
+  return { crop: { left, top, right, bottom }, strokes, ...(input.reducePaperMarks === true ? { reducePaperMarks: true } : {}) };
 }
 
 export async function artworkForm(request: Request, maximum: number) {

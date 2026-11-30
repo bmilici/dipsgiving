@@ -40,7 +40,7 @@ export async function openDrawing(file: File) {
   }
 }
 
-export function photoCanvas(source: ImageData, crop: Crop, sensitivity?: number) {
+export function photoCanvas(source: ImageData, crop: Crop, sensitivity?: number, reducePaperMarks = false) {
   const area = cropPixels(crop, source.width, source.height);
   const canvas = document.createElement("canvas");
   canvas.width = area.width;
@@ -50,7 +50,7 @@ export function photoCanvas(source: ImageData, crop: Crop, sensitivity?: number)
   if (sensitivity !== undefined) {
     const { width, height } = area;
     const pixels = ctx.getImageData(0, 0, width, height);
-    ctx.putImageData(new ImageData(cleanInk(pixels.data, width, height, sensitivity), width, height), 0, 0);
+    ctx.putImageData(new ImageData(cleanInk(pixels.data, width, height, sensitivity, reducePaperMarks), width, height), 0, 0);
   }
   return canvas;
 }
@@ -85,9 +85,9 @@ export function engravingPixels(ctx: CanvasRenderingContext2D) {
 }
 
 export async function processDrawing(
-  source: ImageData, sensitivity = DEFAULT_DRAWING_CONTRAST, crop = FULL_PHOTO, strokes: EraserStroke[] = [],
+  source: ImageData, sensitivity = DEFAULT_DRAWING_CONTRAST, crop = FULL_PHOTO, strokes: EraserStroke[] = [], reducePaperMarks = false,
 ): Promise<Drawing> {
-  const input = photoCanvas(source, crop, sensitivity);
+  const input = photoCanvas(source, crop, sensitivity, reducePaperMarks);
   const { width, height } = input;
   const ctx = input.getContext("2d")!;
   for (const stroke of strokes) eraseStroke(ctx, source, crop, stroke);

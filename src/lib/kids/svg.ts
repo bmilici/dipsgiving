@@ -4,12 +4,17 @@ type Labels = { child: string; title: string; year: number };
 const escape = (text: string) => text.replace(/[<>&"']/g, char => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&apos;" })[char] || "");
 
 export function personalization(design: Design, labels: Labels, side: "front" | "back") {
-  if (design.backOnly) return side === "back"
-    ? [design.includeName ? labels.child : "", design.includeTitle ? labels.title : "", design.includeYear ? `Dipsgiving ${labels.year}` : ""].filter(Boolean)
-    : [];
-  if (side === "back") return design.back
-    ? [design.includeName ? labels.child : "", design.includeYear ? `Dipsgiving ${labels.year}` : ""].filter(Boolean)
-    : [];
+  if (side === "back") {
+    const message = design.backMessage?.trim().replace(/\s+/g, " ").match(/.{1,24}(?:\s|$)|.{1,24}/gu) ?? [];
+    return [
+      design.back && design.includeName ? labels.child : "",
+      design.backOnly && design.includeTitle ? labels.title : "",
+      design.back && design.includeYear ? `Dipsgiving ${labels.year}` : "",
+      design.includeChristmas ? "Christmas 2026" : "",
+      ...message.map(line => line.trim()),
+    ].filter(Boolean);
+  }
+  if (design.backOnly) return [];
   return [
     design.includeTitle ? labels.title : "",
     !design.back && design.includeName ? labels.child : "",

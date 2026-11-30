@@ -42,7 +42,7 @@ function csvValue(value: unknown) {
 }
 
 function exportRows(rows: Row[]) {
-  const keys = ["id", "year", "registrationId", "parent", "phone", "child", "title", "notes", "shape", "size", "x", "y", "scale", "rotation", "contrast", "hole", "includeName", "includeYear", "includeTitle", "back", "status", "review", "adminNotes", "createdAt", "updatedAt"] as const;
+  const keys = ["id", "year", "registrationId", "parent", "phone", "child", "title", "notes", "shape", "size", "x", "y", "scale", "rotation", "contrast", "hole", "includeName", "includeYear", "includeTitle", "includeChristmas", "backMessage", "back", "status", "review", "adminNotes", "createdAt", "updatedAt"] as const;
   const lines = rows.map(row => {
     const data = { ...row, ...row.design, review: row.review.join(" | ") };
     return keys.map(key => csvValue(data[key])).join(",");

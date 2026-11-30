@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Camera, ImagePlus, UploadCloud } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ACCEPT_IMAGES, openDrawing, processDrawing, type Drawing } from "@/lib/kids/browser";
-import { DEFAULT_DRAWING_CONTRAST, fitDesign, INLINE_UPLOAD_BYTES, MAX_PROCESSED, UPLOAD_PART_BYTES, settingsOpen, SHAPES, type Design, type KidsSettings, type ShapeId } from "@/lib/kids/shapes";
+import { DEFAULT_DRAWING_CONTRAST, fitDesign, INLINE_UPLOAD_BYTES, MAX_PROCESSED, MAX_BACK_MESSAGE, UPLOAD_PART_BYTES, settingsOpen, SHAPES, type Design, type KidsSettings, type ShapeId } from "@/lib/kids/shapes";
 import { testingAssetPath } from "@/lib/testingMode";
 import { FULL_PHOTO, type Crop, type DrawingAdjustments } from "@/lib/kids/cleanup";
 import CropEditor from "./CropEditor";
@@ -106,7 +106,7 @@ export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
     setProcessing(true);
     setImageError("");
     try {
-      const processed = await processDrawing(photo.image, design.contrast, crop, adjustments.strokes);
+      const processed = await processDrawing(photo.image, design.contrast, crop, adjustments.strokes, adjustments.reducePaperMarks);
       if (job.current !== attempt) {
         URL.revokeObjectURL(processed.url);
         return;
@@ -318,9 +318,13 @@ export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
                 <legend className="px-1 font-bold">Optional back engraving</legend>
                 {([
                   ["includeName", "Engrave the child’s name"], ["includeTitle", "Engrave the artwork title"],
-                  ["includeYear", `Engrave Dipsgiving ${settings.year}`],
+                  ["includeYear", `Engrave Dipsgiving ${settings.year}`], ["includeChristmas", "Christmas 2026"],
                 ] as const).map(([key, label]) =>
-                  <label key={key} className="flex min-h-10 items-center gap-2"><input type="checkbox" checked={design[key]} onChange={event => setDesign({ ...design, [key]: event.target.checked })}/>{label}</label>)}
+                  <label key={key} className="flex min-h-10 items-center gap-2"><input type="checkbox" checked={Boolean(design[key])} onChange={event => setDesign({ ...design, [key]: event.target.checked })}/>{label}</label>)}
+                <label className="grid gap-1 font-bold sm:col-span-2">Custom back message (optional)
+                  <input className="festival-input font-normal" maxLength={MAX_BACK_MESSAGE} value={design.backMessage ?? ""}
+                    onChange={event => setDesign({ ...design, backMessage: event.target.value })}/>
+                </label>
               </fieldset>
               {adjustmentsPending && <p role="status" className="text-sm">Apply or discard your changes under Adjust Drawing before reviewing your creation.</p>}
               <button ref={reviewButton} type="submit" disabled={!canReview} className="festival-button">Review My Creation</button>
