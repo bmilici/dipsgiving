@@ -1,4 +1,4 @@
-import { inkGeometry, type Ink } from "./shapes";
+import { DEFAULT_DRAWING_CONTRAST, inkGeometry, type Ink } from "./shapes";
 
 export const ACCEPT_IMAGES = "image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif";
 
@@ -39,7 +39,7 @@ export async function openDrawing(file: File) {
   }
 }
 
-export async function processDrawing(source: ImageData, contrast: number): Promise<Drawing> {
+export async function processDrawing(source: ImageData): Promise<Drawing> {
   const { width, height, data } = source;
   const luminosity = new Uint8Array(width * height);
   const integral = new Float64Array((width + 1) * (height + 1));
@@ -65,12 +65,12 @@ export async function processDrawing(source: ImageData, contrast: number): Promi
       const r = Math.min(width, x + radius + 1);
       const local = (integral[b * stride + r] - integral[a * stride + r] - integral[b * stride + l] + integral[a * stride + l]) / ((r - l) * (b - a));
       const tone = luminosity[y * width + x];
-      if (tone > 110 + contrast * 1.42 || (tone > 65 && local - tone < 32 - contrast * 0.28)) continue;
+      if (tone > 110 + DEFAULT_DRAWING_CONTRAST * 1.42 || (tone > 65 && local - tone < 32 - DEFAULT_DRAWING_CONTRAST * 0.28)) continue;
       result.data[(y * width + x) * 4 + 3] = 255;
       left = Math.min(left, x); top = Math.min(top, y); right = Math.max(right, x); bottom = Math.max(bottom, y);
     }
   }
-  if (right < left) throw new Error("No lines detected. Increase sensitivity or choose a photo with darker lines.");
+  if (right < left) throw new Error("No lines detected. Choose a well-lit photo with darker lines.");
   const canvas = document.createElement("canvas");
   canvas.width = right - left + 1;
   canvas.height = bottom - top + 1;

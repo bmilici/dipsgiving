@@ -4,13 +4,13 @@ import Link from "next/link";
 import { Camera, ImagePlus, UploadCloud } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ACCEPT_IMAGES, openDrawing, processDrawing, type Drawing } from "@/lib/kids/browser";
-import { fitDesign, MAX_PROCESSED, settingsOpen, SHAPES, type Design, type KidsSettings, type ShapeId } from "@/lib/kids/shapes";
+import { DEFAULT_DRAWING_CONTRAST, fitDesign, MAX_PROCESSED, settingsOpen, SHAPES, type Design, type KidsSettings, type ShapeId } from "@/lib/kids/shapes";
 import { testingAssetPath } from "@/lib/testingMode";
 import KidsPreview, { fitArtwork } from "./KidsPreview";
 
 const initialDesign = (settings: KidsSettings): Design => ({
   ...fitDesign(settings.shapes[0] ?? "ball", settings.size),
-  contrast: 55, woodPreview: true, hole: settings.shapes[0] !== "none", includeName: false, includeYear: false, includeTitle: false, back: false,
+  contrast: DEFAULT_DRAWING_CONTRAST, woodPreview: true, hole: settings.shapes[0] !== "none", includeName: false, includeYear: false, includeTitle: false, back: false,
 });
 const blank = { parent: "", phone: "", child: "", title: "", notes: "", permission: false };
 const panel = "festival-card space-y-4 p-4 sm:p-6";
@@ -20,20 +20,17 @@ export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
   const [design, setDesign] = useState<Design>(() => initialDesign(settings));
   const [fields, setFields] = useState(blank);
   const [file, setFile] = useState<File | null>(null);
-  const [source, setSource] = useState<ImageData | null>(null);
   const [drawing, setDrawing] = useState<Drawing | null>(null);
   const mode = design.woodPreview ? "wood" : "bw";
   const [error, setError] = useState("");
   const [imageError, setImageError] = useState("");
   const [processing, setProcessing] = useState(false);
-  const [opening, setOpening] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   const [success, setSuccess] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const pending = useRef(false);
   const job = useRef(0);
-  const fitNewDrawing = useRef(false);
   const submissionId = useRef("");
   const upload = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
@@ -41,27 +38,7 @@ export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
   const successTitle = useRef<HTMLHeadingElement>(null);
   const reviewButton = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => {
-    if (!source) return;
-    let canceled = false;
-    const timer = window.setTimeout(() => {
-      processDrawing(source, design.contrast).then(next => {
-        if (canceled) { URL.revokeObjectURL(next.url); return; }
-        setDrawing(next);
-        if (fitNewDrawing.current) {
-          fitNewDrawing.current = false;
-          setDesign(current => fitArtwork(next, current));
-        }
-        setImageError("");
-      }).catch((failure: Error) => {
-        if (!canceled) { setDrawing(null); setImageError(failure.message); }
-      }).finally(() => { if (!canceled) setProcessing(false); });
-    }, 100);
-    return () => {
-      canceled = true;
-      window.clearTimeout(timer);
-    };
-  }, [source, design.contrast]);
+  useEffect(() => () => { job.current++; }, []);
 
   const drawingUrl = drawing?.url;
   useEffect(() => () => { if (drawingUrl) URL.revokeObjectURL(drawingUrl); }, [drawingUrl]);
@@ -83,24 +60,30 @@ export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
       return;
     }
     const attempt = ++job.current;
-    setOpening(true);
+    setProcessing(true);
     setImageError("");
     try {
-      const ready = await openDrawing(next);
+      const image = await openDrawing(next);
       if (job.current !== attempt) return;
-      fitNewDrawing.current = true;
-      setFile(next); setDrawing(null); setProcessing(true); setSource(ready);
+      const processed = await processDrawing(image);
+      if (job.current !== attempt) {
+        URL.revokeObjectURL(processed.url);
+        return;
+      }
+      setFile(next);
+      setDrawing(processed);
+      setDesign(current => fitArtwork(processed, current));
       submissionId.current = "";
     } catch (failure) {
       if (job.current === attempt) setImageError((failure as Error).message);
     } finally {
-      if (job.current === attempt) setOpening(false);
+      if (job.current === attempt) setProcessing(false);
     }
   }
 
   function remove() {
     job.current++;
-    setOpening(false); setProcessing(false); setSource(null); setFile(null); setDrawing(null); setImageError("");
+    setProcessing(false); setFile(null); setDrawing(null); setImageError("");
     submissionId.current = "";
   }
 
@@ -111,9 +94,9 @@ export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!file || !drawing || processing || opening || pending.current) return;
+    if (!file || !drawing || processing || pending.current) return;
     if (!reviewing) { setError(""); setReviewing(true); return; }
-    if (drawing.png.size > MAX_PROCESSED) { setError("This drawing is too detailed to upload. Try lowering the sensitivity."); return; }
+    if (drawing.png.size > MAX_PROCESSED) { setError("The processed drawing is too large. Try a simpler photo of the drawing."); return; }
     pending.current = true;
     setSubmitting(true); setError("");
     submissionId.current ||= crypto.randomUUID();
@@ -135,7 +118,7 @@ export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
   }
 
   const labels = { ...fields, year: settings.year };
-  const canReview = Boolean(drawing && !processing && !opening);
+  const canReview = Boolean(drawing && !processing);
   return <main className="festival-page">
     <div className="festival-container">
       <header className="festival-page-heading">
@@ -173,12 +156,8 @@ export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
                 <input hidden type="file" ref={upload} accept={ACCEPT_IMAGES} onChange={event => { void chooseFile(event.target.files?.[0]); event.target.value = ""; }}/>
                 <input hidden type="file" ref={camera} accept="image/*" capture="environment" onChange={event => { void chooseFile(event.target.files?.[0]); event.target.value = ""; }}/>
               </div>
-              {(opening || processing) && <p role="status">Preparing your drawing…</p>}
+              {processing && <p role="status">Preparing your drawing…</p>}
               {imageError && <p role="alert" className="text-red-800">{imageError}</p>}
-              {source && <label className="block font-bold">Drawing sensitivity <output className="ml-2 font-normal">{design.contrast}%</output>
-                <input type="range" className="block h-10 w-full accent-forest" min="0" max="100" value={design.contrast}
-                  onChange={event => { setProcessing(true); setDesign({ ...design, contrast: Number(event.target.value) }); }}/>
-              </label>}
             </section>
             {drawing && <div className="grid items-start gap-5 lg:grid-cols-[1fr_1fr]">
               <section className={panel}>
