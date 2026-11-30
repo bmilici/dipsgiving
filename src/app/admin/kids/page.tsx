@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import AdminGate from "@/components/AdminGate";
-import KidsPreview from "@/components/KidsPreview";
+import KidsPreview, { fitArtwork } from "@/components/KidsPreview";
+import DrawingAdjustmentEditor from "@/components/DrawingAdjustments";
+import { FULL_PHOTO, type DrawingAdjustments } from "@/lib/kids/cleanup";
 import { openDrawing, type Drawing } from "@/lib/kids/browser";
 import { inkGeometry, SHAPES, SHAPE_IDS, STATUSES, type Artwork, type KidsSettings, type ShapeId, type Status } from "@/lib/kids/shapes";
 import { adminRequest } from "@/lib/rsvp/admin-client";
@@ -78,7 +80,7 @@ function KidsAdmin() {
         const response = await fetch("/api/admin/kids", { method: "POST", body: input });
         if (response.status === 401) window.dispatchEvent(new Event("dipsgiving-admin-expired"));
         const result = await response.json();
-        if (!response.ok) throw new Error(result.error || "The SVG could not be uploaded.");
+        if (!response.ok) throw new Error(result.error || "The artwork changes could not be saved.");
       } else await adminRequest("kids", input);
       await reload();
       if (!(input instanceof FormData) && input.action === "delete") setSelected("");
@@ -197,6 +199,9 @@ function ArtworkDetail({ row, busy, action, close }: {
 }) {
   const [design, setDesign] = useState(row.design);
   const [note, setNote] = useState(row.adminNotes);
+  const [editingPhoto, setEditingPhoto] = useState(false);
+  const [adjustmentsPending, setAdjustmentsPending] = useState(false);
+  const [edited, setEdited] = useState<{ drawing: Drawing; adjustments: DrawingAdjustments; sensitivity: number } | null>(null);
   const [status, setStatus] = useState<Status>(row.status);
   const [drawing, setDrawing] = useState<Drawing | null>(null);
   const [previewError, setPreviewError] = useState("");
@@ -251,7 +256,10 @@ function ArtworkDetail({ row, busy, action, close }: {
     return () => { active = false; controller.abort(); };
   }, [row.id, row.deleting, row.files.original]);
 
-  const changed = Object.keys(design).some(key => design[key as keyof typeof design] !== row.design[key as keyof typeof design]);
+  const editedUrl = edited?.drawing.url;
+  useEffect(() => () => { if (editedUrl) URL.revokeObjectURL(editedUrl); }, [editedUrl]);
+
+  const changed = Boolean(edited) || Object.keys(design).some(key => design[key as keyof typeof design] !== row.design[key as keyof typeof design]);
 
   return <section className={section}>
     <header className="flex flex-wrap items-center justify-between gap-2">
@@ -281,14 +289,33 @@ function ArtworkDetail({ row, busy, action, close }: {
           <a key={key} className="festival-button-secondary" href={asset(row.id, key)}>Download {{ original: "Original", processed: "Processed", production: "Generated SVG", back: "Back SVG", replacement: "Corrected SVG" }[key]}</a>)}
       </div>
       {row.review.length > 0 && <ul className="rounded-xl bg-gold/20 p-3">{row.review.map(item => <li key={item}>{item}</li>)}</ul>}
+      <details className="rounded-xl border border-forest/20 p-3" onToggle={event => {
+        if (event.currentTarget.open) setEditingPhoto(true);
+      }}>
+        <summary className="min-h-8 cursor-pointer font-bold text-forest">Adjust Drawing</summary>
+        {editingPhoto && <AdminDrawingEditor row={row} edited={edited} busy={busy} onDraftChange={setAdjustmentsPending} onApply={(drawing, adjustments, sensitivity) => {
+          setEdited({ drawing, adjustments, sensitivity });
+          setDesign(current => fitArtwork(drawing, { ...current, contrast: sensitivity }));
+        }}/>}
+      </details>
       <form onSubmit={event => {
         event.preventDefault();
-        void action({ action: "edit", id: row.id, updatedAt: row.updatedAt, design, status, adminNotes: note }, changed ? "Design regenerated." : "Changes saved.");
+        if (adjustmentsPending) return;
+        const input = { action: "edit", id: row.id, updatedAt: row.updatedAt, design, status, adminNotes: note };
+        if (edited) {
+          const body = new FormData();
+          body.set("id", row.id);
+          body.set("action", "editDrawing");
+          body.set("edit", JSON.stringify(input));
+          body.set("adjustments", JSON.stringify(edited.adjustments));
+          body.set("processed", edited.drawing.png, "drawing.png");
+          void action(body, "Design regenerated.");
+        } else void action(input, changed ? "Design regenerated." : "Changes saved.");
       }}>
         <fieldset disabled={busy} className="space-y-4">
           <legend className="font-display text-xl text-forest">Production details</legend>
           <div className="grid items-start gap-4 md:grid-cols-2">
-            {drawing ? <KidsPreview drawing={drawing} design={design} labels={row} onChange={setDesign}/> : <p role="status">{previewError || "Loading editable preview…"}</p>}
+            {(edited?.drawing || drawing) ? <KidsPreview drawing={(edited?.drawing || drawing)!} design={design} labels={row} onChange={setDesign}/> : <p role="status">{previewError || "Loading editable preview…"}</p>}
             <div className="grid grid-cols-2 gap-3">
               <label>Shape<select className="festival-input" value={design.shape} onChange={e => setDesign({ ...design, shape: e.target.value as ShapeId })}>{SHAPE_IDS.map(key => <option value={key} key={key}>{SHAPES[key].label}</option>)}</select></label>
               <label>Production status<select className="festival-input" disabled={changed} value={status} onChange={e => setStatus(e.target.value as Status)}>{STATUSES.map(value => <option key={value}>{value}</option>)}</select></label>
@@ -299,8 +326,9 @@ function ArtworkDetail({ row, busy, action, close }: {
                 value={Number.isFinite(design[key]) ? design[key] : ""} onChange={e => setDesign({ ...design, [key]: e.target.valueAsNumber })}/></label>)}
               <label className="flex items-center gap-2"><input type="checkbox" checked={design.hole} onChange={e => setDesign({ ...design, hole: e.target.checked })}/> Ornament hole</label>
               <label className="col-span-2">Internal notes<textarea rows={3} maxLength={2000} className="festival-input" value={note} onChange={e => setNote(e.target.value)}/></label>
-              {changed && <p className="col-span-2 text-sm">Saving geometry regenerates the files and returns the design to production review.</p>}
-              <button type="submit" className="festival-button col-span-2 justify-self-start">{changed ? "Save and Regenerate" : "Save Changes"}</button>
+              {changed && <p className="col-span-2 text-sm">Saving these changes regenerates the production files.</p>}
+              {adjustmentsPending && <p role="status" className="col-span-2 text-sm">Apply or discard your changes under Adjust Drawing before saving.</p>}
+              <button type="submit" disabled={adjustmentsPending} className="festival-button col-span-2 justify-self-start">{changed ? "Save and Regenerate" : "Save Changes"}</button>
             </div>
           </div>
         </fieldset>
@@ -322,4 +350,44 @@ function ArtworkDetail({ row, busy, action, close }: {
         {!row.deleting && <button type="button" disabled={busy} className="festival-button-secondary" onClick={() => setConfirm(false)}>Cancel</button>}</div>
     </div> : <button type="button" className="min-h-11 font-bold text-red-800 underline" disabled={busy} onClick={() => setConfirm(true)}>Delete Submission</button>}
   </section>;
+}
+
+const fullPhoto: DrawingAdjustments = { crop: FULL_PHOTO, strokes: [] };
+
+function AdminDrawingEditor({ row, edited, busy, onApply, onDraftChange }: {
+  row: Row;
+  edited: { adjustments: DrawingAdjustments; sensitivity: number } | null;
+  busy: boolean;
+  onApply: (drawing: Drawing, adjustments: DrawingAdjustments, sensitivity: number) => void;
+  onDraftChange: (dirty: boolean) => void;
+}) {
+  const [source, setSource] = useState<{ image: ImageData; adjustments: DrawingAdjustments } | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    const options = { signal: controller.signal };
+    Promise.all([
+      fetch(asset(row.id, "original"), options),
+      fetch(`/api/admin/kids?id=${encodeURIComponent(row.id)}&adjustments=1`, options),
+    ]).then(async ([photo, recipe]) => {
+      if (photo.status === 401 || recipe.status === 401) window.dispatchEvent(new Event("dipsgiving-admin-expired"));
+      if (!photo.ok || !recipe.ok) throw new Error("The original drawing could not be loaded.");
+      const blob = await photo.blob();
+      const extension = row.files.original?.split(".").at(-1) ?? "png";
+      const [image, data] = await Promise.all([
+        openDrawing(new File([blob], `drawing.${extension}`, { type: blob.type })),
+        recipe.json(),
+      ]);
+      if (!controller.signal.aborted) setSource({ image, adjustments: data.adjustments ?? fullPhoto });
+    }).catch((failure: Error) => { if (!controller.signal.aborted) setError(failure.message); });
+    return () => controller.abort();
+  }, [row.id, row.files.original]);
+
+  if (error) return <p role="alert" className="mt-2 text-red-800">{error}</p>;
+  if (!source) return <p role="status" className="mt-2">Loading the original drawing…</p>;
+  return <>
+    <DrawingAdjustmentEditor source={source.image} initial={edited?.adjustments ?? source.adjustments}
+      initialSensitivity={edited?.sensitivity ?? row.design.contrast} disabled={busy} onApply={onApply} onDraftChange={onDraftChange}/>
+    {edited && <p className="mt-3 text-sm">Select Save and Regenerate to save these adjustments and update the SVG.</p>}
+  </>;
 }

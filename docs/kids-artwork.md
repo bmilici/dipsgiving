@@ -9,6 +9,10 @@ npm run emulators:kids
 
 In another terminal, run `npm run dev:kids`. Open `http://127.0.0.1:3031/kids` or `http://127.0.0.1:3031/admin/kids`. The local admin passcode is `local-demo-admin-passcode`. The demo starts with submissions open and uses the local Firestore, Authentication, and Storage emulators. Use synthetic names and drawings for testing. The emulator configuration uses the same localhost Firestore and Auth ports as the existing phone-sync demo.
 
+## Artwork adjustments
+
+Uploads are cleaned in the browser and fitted to the selected shape. Under **Adjust Drawing**, use **Crop Photo** to select the part to keep and **Eraser** to remove leftover marks from the black engraving artwork. **Apply Adjustments** updates the ornament and the artwork that will be submitted. The admin editor opens the private original with the saved crop, sensitivity, and eraser strokes. Apply changes there, then use **Save and Regenerate** to update the PNG, preview, and production SVG.
+
 ## Production setup after approval
 
 - Verify the existing Firebase Storage bucket and the service account’s permission to create, read, list, and delete artwork objects. Keep the bucket private and deploy the Firestore and Storage rules from this branch. Firebase Cloud Storage requires the Blaze plan. Check the project’s current plan before provisioning or changing billing. [Firebase Storage requirements](https://firebase.google.com/docs/storage/faqs-storage-changes-announced-sept-2024)

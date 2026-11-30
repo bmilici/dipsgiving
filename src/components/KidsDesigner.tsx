@@ -6,12 +6,15 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ACCEPT_IMAGES, openDrawing, processDrawing, type Drawing } from "@/lib/kids/browser";
 import { DEFAULT_DRAWING_CONTRAST, fitDesign, MAX_PROCESSED, settingsOpen, SHAPES, type Design, type KidsSettings, type ShapeId } from "@/lib/kids/shapes";
 import { testingAssetPath } from "@/lib/testingMode";
+import { FULL_PHOTO, type DrawingAdjustments } from "@/lib/kids/cleanup";
+import DrawingAdjustmentEditor from "./DrawingAdjustments";
 import KidsPreview, { fitArtwork } from "./KidsPreview";
 
 const initialDesign = (settings: KidsSettings): Design => ({
   ...fitDesign(settings.shapes[0] ?? "ball", settings.size),
   contrast: DEFAULT_DRAWING_CONTRAST, hole: settings.shapes[0] !== "none", includeName: false, includeYear: false, includeTitle: false, back: false,
 });
+const initialAdjustments: DrawingAdjustments = { crop: FULL_PHOTO, strokes: [] };
 const blank = { parent: "", phone: "", child: "", title: "", notes: "", permission: false };
 const panel = "festival-card space-y-4 p-4 sm:p-6";
 const heading = "font-display text-2xl text-forest";
@@ -19,6 +22,10 @@ const heading = "font-display text-2xl text-forest";
 export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
   const [design, setDesign] = useState<Design>(() => initialDesign(settings));
   const [fields, setFields] = useState(blank);
+  const [photo, setPhoto] = useState<{ image: ImageData; id: number } | null>(null);
+  const [adjustments, setAdjustments] = useState(initialAdjustments);
+  const [adjusting, setAdjusting] = useState(false);
+  const [adjustmentsPending, setAdjustmentsPending] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [drawing, setDrawing] = useState<Drawing | null>(null);
   const [error, setError] = useState("");
@@ -64,15 +71,21 @@ export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
     try {
       const image = await openDrawing(next);
       if (job.current !== attempt) return;
+      setFile(next);
+      setPhoto({ image, id: attempt });
+      setDrawing(null);
+      setAdjustments(initialAdjustments);
+      setAdjusting(false);
+      setAdjustmentsPending(false);
+      setDesign(current => ({ ...current, contrast: DEFAULT_DRAWING_CONTRAST }));
+      submissionId.current = "";
       const processed = await processDrawing(image);
       if (job.current !== attempt) {
         URL.revokeObjectURL(processed.url);
         return;
       }
-      setFile(next);
       setDrawing(processed);
       setDesign(current => fitArtwork(processed, current));
-      submissionId.current = "";
     } catch (failure) {
       if (job.current === attempt) setImageError((failure as Error).message);
     } finally {
@@ -82,7 +95,7 @@ export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
 
   function remove() {
     job.current++;
-    setProcessing(false); setFile(null); setDrawing(null); setImageError("");
+    setProcessing(false); setPhoto(null); setAdjustments(initialAdjustments); setAdjusting(false); setAdjustmentsPending(false); setFile(null); setDrawing(null); setImageError("");
     submissionId.current = "";
   }
 
@@ -93,7 +106,7 @@ export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!file || !drawing || processing || pending.current) return;
+    if (!file || !drawing || processing || adjustmentsPending || pending.current) return;
     if (!reviewing) { setError(""); setReviewing(true); return; }
     if (drawing.png.size > MAX_PROCESSED) { setError("The processed drawing is too large. Try a simpler photo of the drawing."); return; }
     pending.current = true;
@@ -103,6 +116,7 @@ export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
     Object.entries(fields).forEach(([key, value]) => body.set(key, String(value)));
     body.set("id", submissionId.current);
     body.set("design", JSON.stringify(design));
+    body.set("adjustments", JSON.stringify(adjustments));
     body.set("original", file);
     body.set("processed", drawing.png, "drawing.png");
     try {
@@ -117,7 +131,7 @@ export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
   }
 
   const labels = { ...fields, year: settings.year };
-  const canReview = Boolean(drawing && !processing);
+  const canReview = Boolean(drawing && !processing && !adjustmentsPending);
   return <main className="festival-page">
     <div className="festival-container">
       <header className="festival-page-heading">
@@ -140,6 +154,16 @@ export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
           <div hidden={reviewing} className="space-y-5">
             <section className={panel}>
               <h2 className={heading}>1. Upload a drawing</h2>
+              <aside className="rounded-xl bg-cream/60 p-4">
+                <h3 className="font-display text-lg text-forest">Tips for the Best Ornament!</h3>
+                <ul className="mt-2 list-disc space-y-1 pl-5 text-sm sm:grid sm:grid-cols-2 sm:gap-x-6">
+                  <li>Use plain white, unlined paper.</li>
+                  <li>Use a dark marker or pen.</li>
+                  <li>Keep the drawing centered with space around the edges.</li>
+                  <li>Take the picture directly from above.</li>
+                  <li>Avoid shadows and objects in the background.</li>
+                </ul>
+              </aside>
               <div className={`space-y-3 rounded-xl border-2 border-dashed p-4 text-center sm:p-6 ${dragOver ? "border-burnt-orange bg-gold/20" : "border-forest/25 bg-cream/50"}`}
                 onDragOver={event => { event.preventDefault(); setDragOver(true); }}
                 onDragLeave={() => setDragOver(false)}
@@ -157,6 +181,17 @@ export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
               </div>
               {processing && <p role="status">Preparing your drawing…</p>}
               {imageError && <p role="alert" className="text-red-800">{imageError}</p>}
+              {photo && <details key={photo.id} className="rounded-xl border border-forest/20 p-3" onToggle={event => {
+                if (event.currentTarget.open) setAdjusting(true);
+              }}>
+                <summary className="min-h-8 cursor-pointer font-bold text-forest">Adjust Drawing</summary>
+                {adjusting && <DrawingAdjustmentEditor source={photo.image} initial={adjustments} initialSensitivity={design.contrast} disabled={processing} onDraftChange={setAdjustmentsPending}
+                  onApply={(next, changes, sensitivity) => {
+                    setDrawing(next); setAdjustments(changes); setImageError("");
+                    setDesign(current => fitArtwork(next, { ...current, contrast: sensitivity }));
+                    submissionId.current = "";
+                  }}/>}
+              </details>}
             </section>
             {drawing && <div className="grid items-start gap-5 lg:grid-cols-[1fr_1fr]">
               <section className={panel}>
@@ -215,6 +250,7 @@ export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
                 value={fields.notes} onChange={event => setFields({ ...fields, notes: event.target.value })}/></label>
               <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" required checked={fields.permission}
                 onChange={event => setFields({ ...fields, permission: event.target.checked })}/> I have permission to submit this artwork and agree to its use for creating the wooden keepsake.</label>
+              {adjustmentsPending && <p role="status" className="text-sm">Apply or discard your changes under Adjust Drawing before reviewing your creation.</p>}
               <button ref={reviewButton} type="submit" disabled={!canReview} className="festival-button">Review My Creation</button>
             </section>}
           </div>

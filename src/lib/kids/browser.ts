@@ -1,3 +1,4 @@
+import { cleanInk, cropPixels, FULL_PHOTO, type Crop, type EraserStroke } from "./cleanup";
 import { DEFAULT_DRAWING_CONTRAST, inkGeometry, type Ink } from "./shapes";
 
 export const ACCEPT_IMAGES = "image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif";
@@ -39,44 +40,73 @@ export async function openDrawing(file: File) {
   }
 }
 
-export async function processDrawing(source: ImageData): Promise<Drawing> {
-  const { width, height, data } = source;
-  const luminosity = new Uint8Array(width * height);
-  const integral = new Float64Array((width + 1) * (height + 1));
-  const stride = width + 1;
-  for (let y = 0; y < height; y++) {
-    let row = 0;
-    for (let x = 0; x < width; x++) {
-      const i = (y * width + x) * 4;
-      // The darkest channel retains saturated pencil and marker strokes.
-      luminosity[y * width + x] = Math.min(data[i], data[i + 1], data[i + 2]);
-      row += luminosity[y * width + x];
-      integral[(y + 1) * stride + x + 1] = integral[y * stride + x + 1] + row;
-    }
+export function photoCanvas(source: ImageData, crop: Crop, sensitivity?: number) {
+  const area = cropPixels(crop, source.width, source.height);
+  const canvas = document.createElement("canvas");
+  canvas.width = area.width;
+  canvas.height = area.height;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+  ctx.putImageData(source, -area.left, -area.top);
+  if (sensitivity !== undefined) {
+    const { width, height } = area;
+    const pixels = ctx.getImageData(0, 0, width, height);
+    ctx.putImageData(new ImageData(cleanInk(pixels.data, width, height, sensitivity), width, height), 0, 0);
   }
-  const result = new ImageData(width, height);
-  const radius = Math.max(8, Math.round(Math.max(width, height) / 32));
+  return canvas;
+}
+
+export function eraseStroke(ctx: CanvasRenderingContext2D, source: ImageData, crop: Crop, stroke: EraserStroke) {
+  const area = cropPixels(crop, source.width, source.height);
+  const diameter = stroke.size * Math.max(source.width, source.height);
+  const [first, ...rest] = stroke.points;
+  if (!first) return;
+  const point = ({ x, y }: typeof first) => [x * source.width - area.left, y * source.height - area.top] as const;
+  ctx.save();
+  ctx.globalCompositeOperation = "destination-out";
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.lineWidth = diameter;
+  ctx.beginPath();
+  ctx.arc(...point(first), diameter / 2, 0, Math.PI * 2);
+  ctx.fill();
+  if (rest.length) {
+    ctx.beginPath();
+    ctx.moveTo(...point(first));
+    for (const item of rest) ctx.lineTo(...point(item));
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+export function engravingPixels(ctx: CanvasRenderingContext2D) {
+  const image = ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height);
+  for (let i = 3; i < image.data.length; i += 4) image.data[i] = image.data[i] >= 64 ? 255 : 0;
+  return image;
+}
+
+export async function processDrawing(
+  source: ImageData, sensitivity = DEFAULT_DRAWING_CONTRAST, crop = FULL_PHOTO, strokes: EraserStroke[] = [],
+): Promise<Drawing> {
+  const input = photoCanvas(source, crop, sensitivity);
+  const { width, height } = input;
+  const ctx = input.getContext("2d")!;
+  for (const stroke of strokes) eraseStroke(ctx, source, crop, stroke);
+  const result = engravingPixels(ctx);
   let left = width, top = height, right = -1, bottom = -1;
   for (let y = 0; y < height; y++) {
-    const a = Math.max(0, y - radius);
-    const b = Math.min(height, y + radius + 1);
     for (let x = 0; x < width; x++) {
-      const l = Math.max(0, x - radius);
-      const r = Math.min(width, x + radius + 1);
-      const local = (integral[b * stride + r] - integral[a * stride + r] - integral[b * stride + l] + integral[a * stride + l]) / ((r - l) * (b - a));
-      const tone = luminosity[y * width + x];
-      if (tone > 110 + DEFAULT_DRAWING_CONTRAST * 1.42 || (tone > 65 && local - tone < 32 - DEFAULT_DRAWING_CONTRAST * 0.28)) continue;
-      result.data[(y * width + x) * 4 + 3] = 255;
+      const i = (y * width + x) * 4 + 3;
+      if (!result.data[i]) continue;
       left = Math.min(left, x); top = Math.min(top, y); right = Math.max(right, x); bottom = Math.max(bottom, y);
     }
   }
-  if (right < left) throw new Error("No lines detected. Choose a well-lit photo with darker lines.");
+  if (right < left) throw new Error("No lines detected. Adjust the crop or sensitivity, undo erasing, or choose a clearer photo.");
   const canvas = document.createElement("canvas");
   canvas.width = right - left + 1;
   canvas.height = bottom - top + 1;
-  const ctx = canvas.getContext("2d")!;
-  ctx.putImageData(result, -left, -top);
-  const cropped = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const output = canvas.getContext("2d")!;
+  output.putImageData(result, -left, -top);
+  const cropped = output.getImageData(0, 0, canvas.width, canvas.height);
   const png = await new Promise<Blob>((resolve, reject) =>
     canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("The drawing could not be processed.")), "image/png"),
   );

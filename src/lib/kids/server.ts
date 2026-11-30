@@ -8,6 +8,7 @@ import { RSVP_LOCAL_APP, RSVP_PRODUCTION_APP } from "@/lib/rsvp/db";
 import { normalizeGuestName, normalizeUsPhone } from "@/lib/rsvp/validation";
 import { buildArtwork } from "./production";
 import { defaultKidsSettings, settingsRef } from "./config";
+import { MAX_ADJUSTMENTS_BYTES, MAX_ERASER_POINTS, MAX_ERASER_STROKES, type DrawingAdjustments } from "./cleanup";
 import { MAX_PROCESSED, MAX_UPLOAD, SHAPE_IDS, isShape, settingsOpen, type Artwork, type Design, type KidsSettings } from "./shapes";
 
 export const COLLECTION = "kids_artwork";
@@ -67,6 +68,30 @@ export function validateDesign(input: unknown): Design {
     hole: design.hole === true, includeName: design.includeName === true, includeYear: design.includeYear === true,
     includeTitle: design.includeTitle === true, back: design.back === true,
   };
+}
+
+export function parseAdjustments(value: FormDataEntryValue | null): DrawingAdjustments {
+  const invalid = () => new AdminError(400, "The drawing adjustments are invalid.");
+  if (typeof value !== "string" || Buffer.byteLength(value) > MAX_ADJUSTMENTS_BYTES) throw invalid();
+  let input: DrawingAdjustments | null;
+  try { input = JSON.parse(value); } catch { throw invalid(); }
+  if (!input?.crop || !Array.isArray(input.strokes) || input.strokes.length > MAX_ERASER_STROKES) throw invalid();
+  const { left, top, right, bottom } = input.crop;
+  const coordinate = (n: number) => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 1;
+  if (![left, top, right, bottom].every(coordinate) || right - left < .0499 || bottom - top < .0499) throw invalid();
+  let count = 0;
+  const strokes = input.strokes.map(stroke => {
+    if (!stroke || !coordinate(stroke.size) || stroke.size < .005 || stroke.size > .12 ||
+      !Array.isArray(stroke.points) || !stroke.points.length) throw invalid();
+    count += stroke.points.length;
+    if (count > MAX_ERASER_POINTS) throw invalid();
+    const points = stroke.points.map(point => {
+      if (!point || !coordinate(point.x) || !coordinate(point.y)) throw invalid();
+      return { x: point.x, y: point.y };
+    });
+    return { size: stroke.size, points };
+  });
+  return { crop: { left, top, right, bottom }, strokes };
 }
 
 export async function artworkForm(request: Request, maximum: number) {
@@ -160,7 +185,7 @@ export async function submitArtwork(request: Request, db: Firestore, settings: K
   assertAdminOrigin(request);
   if (!settingsOpen(settings)) throw new AdminError(403, settings.closed);
   await rateLimit(db, request);
-  const form = await artworkForm(request, settings.maxUpload + MAX_PROCESSED + 20_000);
+  const form = await artworkForm(request, settings.maxUpload + MAX_PROCESSED + MAX_ADJUSTMENTS_BYTES + 20_000);
   const id = form.get("id");
   if (!validId(id) || form.get("permission") !== "true") throw new AdminError(400, "Confirm you have permission to submit the artwork.");
   const phone = normalizeUsPhone(form.get("phone"));
@@ -172,6 +197,7 @@ export async function submitArtwork(request: Request, db: Firestore, settings: K
   let input: unknown;
   try { input = JSON.parse(String(form.get("design"))); } catch { throw new AdminError(400, "Check the customization settings."); }
   const design = { ...validateDesign(input), size: settings.size };
+  const adjustments = form.has("adjustments") ? parseAdjustments(form.get("adjustments")) : null;
   if (!settings.shapes.includes(design.shape)) throw new AdminError(400, "This shape is no longer available.");
   const ref = db.collection(COLLECTION).doc(id);
   if ((await ref.get()).exists) return;
@@ -197,7 +223,7 @@ export async function submitArtwork(request: Request, db: Firestore, settings: K
       tx.create(ref, {
         id, year: settings.year, registrationId: null, parent, phone, child, title, notes, design,
         status: generated.review.length ? "Needs Review" : "Submitted", review: generated.review,
-        adminNotes: "", files: { ...files, parentPreview: files.preview }, parentDesign: design, childKey, permission: true,
+        adminNotes: "", adjustments, files: { ...files, parentPreview: files.preview }, parentDesign: design, childKey, permission: true,
         createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
       });
       return true;

@@ -6,9 +6,10 @@ import { adminBody, AdminError, adminReply, requireAdmin } from "@/lib/rsvp/admi
 import { getCurrentEventName } from "@/lib/rsvp/event";
 import { normalizeGuestName, normalizeUsPhone } from "@/lib/rsvp/validation";
 import { buildArtwork } from "@/lib/kids/production";
+import { type DrawingAdjustments } from "@/lib/kids/cleanup";
 import { STATUSES, type Artwork } from "@/lib/kids/shapes";
 import { kidsDb, readKidsSettings, settingsRef } from "@/lib/kids/config";
-import { artworkForm, COLLECTION, deleteFiles, kidsBucket, kidsFailure, storeFiles, textField, validId, validateDesign, validateSettings } from "@/lib/kids/server";
+import { artworkForm, COLLECTION, deleteFiles, kidsBucket, kidsFailure, parseAdjustments, processedImage, storeFiles, textField, validId, validateDesign, validateSettings } from "@/lib/kids/server";
 
 export const runtime = "nodejs";
 
@@ -23,11 +24,64 @@ function readEntry(snap: DocumentSnapshot) {
   return record;
 }
 
+async function saveArtworkEdit(
+  snap: DocumentSnapshot,
+  input: Record<string, unknown>,
+  edited?: { png: Buffer; adjustments: DrawingAdjustments },
+) {
+  const ref = snap.ref;
+  const row = readEntry(snap);
+  if (row.deleting || row.updatedAt?.toDate().toISOString() !== input.updatedAt) {
+    throw new AdminError(409, "The submission changed. Refresh and try again.");
+  }
+  const status = STATUSES.find(option => option === input.status);
+  if (!status) throw new AdminError(400, "Choose a production status.");
+  const adminNotes = textField(input.adminNotes, 2000);
+  const design = validateDesign(input.design);
+  const before = row.design as Artwork["design"];
+  const changed = (Object.keys(design) as (keyof Artwork["design"])[]).some(key => design[key] !== before[key]);
+  if (!changed && !edited) {
+    await ref.update({ status, adminNotes, updatedAt: FieldValue.serverTimestamp() }, { lastUpdateTime: snap.updateTime! });
+    return;
+  }
+  const bucket = kidsBucket();
+  const png = edited?.png ?? (await bucket.file(row.files.processed).download())[0];
+  const generated = await buildArtwork(png, design, row as Artwork);
+  if (!generated) throw new AdminError(400, "The drawing contains no visible lines.");
+  const files = await storeFiles(bucket, `${COLLECTION}/${ref.id}/${randomUUID()}/`, generated);
+  try {
+    await ref.firestore.runTransaction(async tx => {
+      if (!(await tx.get(ref)).updateTime?.isEqual(snap.updateTime!)) throw new AdminError(409, "The submission changed. Refresh and try again.");
+      tx.update(ref, {
+        design, adminNotes, ...(edited ? { adjustments: edited.adjustments } : {}),
+        files: { ...files, original: row.files.original, parentPreview: row.files.parentPreview || row.files.preview,
+          ...(row.files.replacement ? { replacement: row.files.replacement } : {}) },
+        review: generated.review, status: generated.review.length || row.files.replacement ? "Needs Review" : "Submitted",
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    });
+  } catch (error) {
+    await deleteFiles(bucket, files);
+    throw error;
+  }
+  const previous = { ...row.files };
+  delete previous.original;
+  delete previous.parentPreview;
+  delete previous.replacement;
+  if (!row.files.parentPreview || row.files.parentPreview === row.files.preview) delete previous.preview;
+  await deleteFiles(bucket, previous);
+}
+
 export async function GET(request: Request) {
   try {
     const db = kidsDb();
     await requireAdmin(db, request);
     const url = new URL(request.url);
+    if (url.searchParams.get("adjustments") === "1") {
+      const row = readEntry(await getEntry(db, url.searchParams.get("id")).get());
+      if (row.deleting) throw new AdminError(404);
+      return adminReply({ adjustments: row.adjustments ?? null });
+    }
     const asset = url.searchParams.get("asset");
     if (asset) {
       if (!["original", "processed", "preview", "parentPreview", "production", "back", "replacement"].includes(asset)) throw new AdminError(404);
@@ -67,6 +121,19 @@ export async function POST(request: Request) {
       const snap = await ref.get();
       const row = readEntry(snap);
       if (row.deleting) throw new AdminError(409, "This submission is being deleted.");
+      if (form.get("action") === "editDrawing") {
+        let input: Record<string, unknown>;
+        try {
+          const data = form.get("edit");
+          if (typeof data !== "string" || data.length > 8_000) throw new Error();
+          input = JSON.parse(data);
+          if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error();
+        } catch { throw new AdminError(400, "The artwork changes are invalid."); }
+        const adjustments = parseAdjustments(form.get("adjustments"));
+        const png = await processedImage(form.get("processed"));
+        await saveArtworkEdit(snap, input, { png, adjustments });
+        return adminReply({ ok: true });
+      }
       const file = form.get("svg");
       if (!file || typeof file === "string" || file.size > 2_000_000) throw new AdminError(400, "Choose an SVG under 2 MB.");
       const svg = await file.text();
@@ -134,39 +201,7 @@ export async function POST(request: Request) {
       return adminReply({ ok: true });
     }
     if (input.action !== "edit") throw new AdminError(400);
-    if (row.updatedAt?.toDate().toISOString() !== input.updatedAt) throw new AdminError(409, "The submission changed. Refresh and try again.");
-    const status = STATUSES.find(option => option === input.status);
-    if (!status) throw new AdminError(400, "Choose a production status.");
-    const adminNotes = textField(input.adminNotes, 2000);
-    const design = validateDesign(input.design);
-    const before = row.design as Artwork["design"];
-    const changed = (Object.keys(design) as (keyof Artwork["design"])[]).some(key => design[key] !== before[key]);
-    if (!changed) {
-      await ref.update({ status, adminNotes, updatedAt: FieldValue.serverTimestamp() }, { lastUpdateTime: snap.updateTime! });
-      return adminReply({ ok: true });
-    }
-    const bucket = kidsBucket();
-    const [png] = await bucket.file(row.files.processed).download();
-    const generated = await buildArtwork(png, design, row as Artwork);
-    if (!generated) throw new AdminError(400, "The drawing contains no visible lines.");
-    const files = await storeFiles(bucket, `${COLLECTION}/${ref.id}/${randomUUID()}/`, generated);
-    try {
-      await db.runTransaction(async tx => {
-        if (!(await tx.get(ref)).updateTime?.isEqual(snap.updateTime!)) throw new AdminError(409, "The submission changed. Refresh and try again.");
-        tx.update(ref, { design, adminNotes, files: { ...files, original: row.files.original, parentPreview: row.files.parentPreview || row.files.preview,
-            ...(row.files.replacement ? { replacement: row.files.replacement } : {}) }, review: generated.review,
-          status: generated.review.length || row.files.replacement ? "Needs Review" : "Submitted", updatedAt: FieldValue.serverTimestamp() });
-      });
-    } catch (error) {
-      await deleteFiles(bucket, files);
-      throw error;
-    }
-    const previous = { ...row.files };
-    delete previous.original;
-    delete previous.parentPreview;
-    delete previous.replacement;
-    if (!row.files.parentPreview || row.files.parentPreview === row.files.preview) delete previous.preview;
-    await deleteFiles(bucket, previous);
+    await saveArtworkEdit(snap, input);
     return adminReply({ ok: true });
   } catch (error) { return kidsFailure(error); }
 }
