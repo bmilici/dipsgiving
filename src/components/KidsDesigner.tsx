@@ -13,10 +13,10 @@ import KidsPreview, { fitArtwork } from "./KidsPreview";
 
 const initialDesign = (settings: KidsSettings): Design => ({
   ...fitDesign(settings.shapes[0] ?? "ball", settings.size),
-  contrast: DEFAULT_DRAWING_CONTRAST, hole: settings.shapes[0] !== "none", includeName: false, includeYear: false, includeTitle: false, back: false,
+  contrast: DEFAULT_DRAWING_CONTRAST, hole: settings.shapes[0] !== "none", includeName: false, includeYear: false, includeTitle: false, back: true, backOnly: true,
 });
 const initialAdjustments: DrawingAdjustments = { crop: FULL_PHOTO, strokes: [] };
-const blank = { parent: "", phone: "", child: "", title: "", notes: "", permission: false };
+const blank = { child: "", title: "" };
 const panel = "festival-card space-y-4 p-4 sm:p-6";
 const heading = "font-display text-2xl text-forest";
 
@@ -41,6 +41,7 @@ export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
   const pending = useRef(false);
   const job = useRef(0);
   const submissionId = useRef("");
+  const browserId = useRef("");
   const upload = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
   const cropTitle = useRef<HTMLHeadingElement>(null);
@@ -143,7 +144,17 @@ export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
     submissionId.current ||= crypto.randomUUID();
     const body = new FormData();
     Object.entries(fields).forEach(([key, value]) => body.set(key, String(value)));
+    if (!browserId.current) {
+      try {
+        const key = "dipsgiving-kids-browser";
+        browserId.current = localStorage.getItem(key) || crypto.randomUUID();
+        localStorage.setItem(key, browserId.current);
+      } catch {
+        browserId.current ||= crypto.randomUUID();
+      }
+    }
     body.set("id", submissionId.current);
+    body.set("browserId", browserId.current);
     body.set("design", JSON.stringify(design));
     body.set("adjustments", JSON.stringify(adjustments));
     body.set("original", file);
@@ -281,27 +292,19 @@ export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
             {drawing && <section className={panel}>
               <h2 className={heading}>4. Submit your creation</h2>
               <div className="grid gap-4 sm:grid-cols-2">
-                {([
-                  ["parent", "Parent’s name", 100, "text", "name"],
-                  ["phone", "Parent’s phone number", 40, "tel", "tel"],
-                  ["child", "Child’s first name", 60, "text", "off"],
-                  ["title", "Artwork title (optional)", 100, "text", "off"],
-                ] as const).map(([key, label, max, type, autoComplete]) =>
-                  <label key={key} className="grid gap-1 font-bold">{label}<input className="festival-input font-normal" required={key !== "title"} maxLength={max} type={type} autoComplete={autoComplete}
-                    value={fields[key]} onChange={event => setFields({ ...fields, [key]: event.target.value })}/></label>)}
+                <label className="grid gap-1 font-bold">Child’s Name<input className="festival-input font-normal" required maxLength={60}
+                  value={fields.child} onChange={event => setFields({ ...fields, child: event.target.value })}/></label>
+                <label className="grid gap-1 font-bold">Artwork Title (optional)<input className="festival-input font-normal" maxLength={100}
+                  value={fields.title} onChange={event => setFields({ ...fields, title: event.target.value })}/></label>
               </div>
               <fieldset className="grid gap-2 rounded-xl bg-cream/50 p-3 sm:grid-cols-2">
-                <legend className="px-1 font-bold">Optional engraving</legend>
+                <legend className="px-1 font-bold">Optional back engraving</legend>
                 {([
-                  ["includeName", "Engrave the child’s first name"], ["includeTitle", "Engrave the artwork title"],
-                  ["includeYear", `Engrave Dipsgiving ${settings.year}`], ["back", "Put the name and year on the back"],
+                  ["includeName", "Engrave the child’s name"], ["includeTitle", "Engrave the artwork title"],
+                  ["includeYear", `Engrave Dipsgiving ${settings.year}`],
                 ] as const).map(([key, label]) =>
                   <label key={key} className="flex min-h-10 items-center gap-2"><input type="checkbox" checked={design[key]} onChange={event => setDesign({ ...design, [key]: event.target.checked })}/>{label}</label>)}
               </fieldset>
-              <label className="grid gap-1 font-bold">Notes or special requests (optional)<textarea className="festival-input font-normal" rows={3} maxLength={1000}
-                value={fields.notes} onChange={event => setFields({ ...fields, notes: event.target.value })}/></label>
-              <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" required checked={fields.permission}
-                onChange={event => setFields({ ...fields, permission: event.target.checked })}/> I have permission to submit this artwork and agree to its use for creating the wooden keepsake.</label>
               {adjustmentsPending && <p role="status" className="text-sm">Apply or discard your changes under Adjust Drawing before reviewing your creation.</p>}
               <button ref={reviewButton} type="submit" disabled={!canReview} className="festival-button">Review My Creation</button>
             </section>}

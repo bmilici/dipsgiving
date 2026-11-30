@@ -4,6 +4,9 @@ type Labels = { child: string; title: string; year: number };
 const escape = (text: string) => text.replace(/[<>&"']/g, char => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&apos;" })[char] || "");
 
 export function personalization(design: Design, labels: Labels, side: "front" | "back") {
+  if (design.backOnly) return side === "back"
+    ? [design.includeName ? labels.child : "", design.includeTitle ? labels.title : "", design.includeYear ? `Dipsgiving ${labels.year}` : ""].filter(Boolean)
+    : [];
   if (side === "back") return design.back
     ? [design.includeName ? labels.child : "", design.includeYear ? `Dipsgiving ${labels.year}` : ""].filter(Boolean)
     : [];

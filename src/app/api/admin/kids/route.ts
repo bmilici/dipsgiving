@@ -187,6 +187,7 @@ export async function POST(request: Request) {
       await db.runTransaction(async tx => {
         const current = readEntry(await tx.get(ref));
         if (current.deleting) throw new AdminError(409, "This submission is being deleted.");
+        if (!current.parent || !current.phone) throw new AdminError(409, "This submission has no parent contact details to match.");
         const event = (await tx.get(db.doc("eventSettings/current"))).data();
         if (current.year !== EVENT_YEAR) throw new AdminError(409, "Matching is only available for the current RSVP event year.");
         const registrations = await tx.get(db.collection("registrations").where("event", "==", getCurrentEventName(event)));

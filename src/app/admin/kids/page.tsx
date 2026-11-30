@@ -92,7 +92,7 @@ function KidsAdmin() {
   }
 
   const matches = rows.filter(row => (!year || String(row.year) === year) && (!status || row.status === status) &&
-    row.parent.toLowerCase().includes(parent.trim().toLowerCase()) && row.child.toLowerCase().includes(child.trim().toLowerCase()));
+    (row.parent ?? "").toLowerCase().includes(parent.trim().toLowerCase()) && row.child.toLowerCase().includes(child.trim().toLowerCase()));
   const entry = rows.find(row => row.id === selected);
 
   return <main className="festival-page">
@@ -145,7 +145,7 @@ function KidsAdmin() {
               <thead><tr>{["Artwork", "Child", "Parent", "Year", "Shape", "Status"].map(label => <th key={label} scope="col" className="border-b border-forest/30 p-2">{label}</th>)}</tr></thead>
               <tbody>{matches.map(row => <tr key={row.id} className="border-b border-forest/15">
                 <td className="p-2"><button type="button" className="min-h-11 font-bold text-forest underline" onClick={() => setSelected(row.id)}>{row.title || "View drawing"}</button></td>
-                <td className="p-2">{row.child}</td><td className="p-2">{row.parent}</td><td className="p-2">{row.year}</td><td className="p-2">{SHAPES[row.design.shape].label}</td><td className="p-2">{row.deleting ? "Deleting" : row.status}</td>
+                <td className="p-2">{row.child}</td><td className="p-2">{row.parent || "—"}</td><td className="p-2">{row.year}</td><td className="p-2">{SHAPES[row.design.shape].label}</td><td className="p-2">{row.deleting ? "Deleting" : row.status}</td>
               </tr>)}</tbody>
             </table></div>}
         </section>
@@ -267,14 +267,14 @@ function ArtworkDetail({ row, busy, action, close }: {
       <button type="button" className="festival-button-secondary" onClick={close}>Close Details</button>
     </header>
     <dl className="grid gap-3 sm:grid-cols-2">
-      <div><dt className="font-bold">Parent</dt><dd>{row.parent} · {row.phone}</dd></div>
+      {(row.parent || row.phone) && <div><dt className="font-bold">Parent</dt><dd>{[row.parent, row.phone].filter(Boolean).join(" · ")}</dd></div>}
       <div><dt className="font-bold">Child</dt><dd>{row.child} · {row.year}</dd></div>
-      <div><dt className="font-bold">Parent notes</dt><dd className="whitespace-pre-wrap">{row.notes || "None"}</dd></div>
+      {row.notes && <div><dt className="font-bold">Parent notes</dt><dd className="whitespace-pre-wrap">{row.notes}</dd></div>}
       <div><dt className="font-bold">Parent’s chosen shape</dt><dd>{SHAPES[(row.parentDesign || row.design).shape].label}</dd></div>
-      <div><dt className="font-bold">RSVP</dt><dd>{row.registrationId || "Unlinked"}</dd></div>
+      {(row.registrationId || (row.parent && row.phone)) && <div><dt className="font-bold">RSVP</dt><dd>{row.registrationId || "Unlinked"}</dd></div>}
     </dl>
     {!row.deleting && <>
-      {!row.registrationId && <button type="button" disabled={busy} className="festival-button-secondary" onClick={() => void action({ action: "link", id: row.id }, "Matching RSVP linked.")}>Link Matching RSVP</button>}
+      {!row.registrationId && row.parent && row.phone && <button type="button" disabled={busy} className="festival-button-secondary" onClick={() => void action({ action: "link", id: row.id }, "Matching RSVP linked.")}>Link Matching RSVP</button>}
       <div className="grid gap-3 sm:grid-cols-3">
         {(["original", "processed", "parentPreview"] as const).map((key, index) => <figure key={key} className="overflow-hidden rounded-xl border border-forest/20">
           {/* Private images use the same-origin authenticated file route. */}

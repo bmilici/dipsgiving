@@ -5,7 +5,7 @@ import { getStorage } from "firebase-admin/storage";
 import sharp from "sharp";
 import { adminClientKey, AdminError, assertAdminOrigin, adminReply } from "@/lib/rsvp/admin-session";
 import { RSVP_LOCAL_APP, RSVP_PRODUCTION_APP } from "@/lib/rsvp/db";
-import { normalizeGuestName, normalizeUsPhone } from "@/lib/rsvp/validation";
+import { normalizeGuestName } from "@/lib/rsvp/validation";
 import { buildArtwork } from "./production";
 import { defaultKidsSettings, settingsRef } from "./config";
 import { MAX_ADJUSTMENTS_BYTES, MAX_ERASER_POINTS, MAX_ERASER_STROKES, MIN_CROP_SIZE, type DrawingAdjustments } from "./cleanup";
@@ -66,7 +66,7 @@ export function validateDesign(input: unknown): Design {
     scale: numberField(design.scale, 5, 160), rotation: numberField(design.rotation, -180, 180),
     contrast: numberField(design.contrast, 0, 100), size: numberField(design.size, 50, 250),
     hole: design.hole === true, includeName: design.includeName === true, includeYear: design.includeYear === true,
-    includeTitle: design.includeTitle === true, back: design.back === true,
+    includeTitle: design.includeTitle === true, back: design.back === true, ...(design.backOnly === true ? { backOnly: true } : {}),
   };
 }
 
@@ -187,16 +187,13 @@ export async function submitArtwork(request: Request, db: Firestore, settings: K
   await rateLimit(db, request);
   const form = await artworkForm(request, settings.maxUpload + MAX_PROCESSED + MAX_ADJUSTMENTS_BYTES + 20_000);
   const id = form.get("id");
-  if (!validId(id) || form.get("permission") !== "true") throw new AdminError(400, "Confirm you have permission to submit the artwork.");
-  const phone = normalizeUsPhone(form.get("phone"));
-  if (!phone) throw new AdminError(400, "Enter a valid US phone number.");
-  const parent = textField(form.get("parent"), 100, true);
+  const browserId = form.get("browserId");
+  if (!validId(id) || !validId(browserId)) throw new AdminError(400, "Refresh the page and try submitting again.");
   const child = textField(form.get("child"), 60, true);
   const title = textField(form.get("title"), 100);
-  const notes = textField(form.get("notes"), 1000);
   let input: unknown;
   try { input = JSON.parse(String(form.get("design"))); } catch { throw new AdminError(400, "Check the customization settings."); }
-  const design = { ...validateDesign(input), size: settings.size };
+  const design = { ...validateDesign(input), size: settings.size, back: true, backOnly: true as const };
   const adjustments = form.has("adjustments") ? parseAdjustments(form.get("adjustments")) : null;
   if (!settings.shapes.includes(design.shape)) throw new AdminError(400, "This shape is no longer available.");
   const ref = db.collection(COLLECTION).doc(id);
@@ -206,7 +203,7 @@ export async function submitArtwork(request: Request, db: Firestore, settings: K
   if (!generated) throw new AdminError(400, "The processed image contains no drawing.");
   const bucket = kidsBucket();
   const files = await storeFiles(bucket, `${COLLECTION}/${id}/${randomUUID()}/`, generated, original);
-  const childKey = hash(`${settings.year}:${phone}:${normalizeGuestName(child)}`);
+  const childKey = hash(`${settings.year}:browser:${browserId}:${normalizeGuestName(child)}`);
   const countRef = db.collection("_kidsChildCounts").doc(childKey);
   try {
     const created = await db.runTransaction(async tx => {
@@ -218,12 +215,12 @@ export async function submitArtwork(request: Request, db: Firestore, settings: K
         throw new AdminError(409, "The workshop settings changed. Refresh the page and try again.");
       }
       const count = Number(counter.data()?.count || 0);
-      if (count >= latest.maxPerChild) throw new AdminError(409, "This child has reached the drawing limit for the event.");
+      if (count >= latest.maxPerChild) throw new AdminError(409, "This child has reached the drawing limit for this browser.");
       tx.set(countRef, { count: count + 1 });
       tx.create(ref, {
-        id, year: settings.year, registrationId: null, parent, phone, child, title, notes, design,
+        id, year: settings.year, registrationId: null, child, title, design,
         status: generated.review.length ? "Needs Review" : "Submitted", review: generated.review,
-        adminNotes: "", adjustments, files: { ...files, parentPreview: files.preview }, parentDesign: design, childKey, permission: true,
+        adminNotes: "", adjustments, files: { ...files, parentPreview: files.preview }, parentDesign: design, childKey,
         createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
       });
       return true;

@@ -33,6 +33,7 @@ export type Design = {
   includeYear: boolean;
   includeTitle: boolean;
   back: boolean;
+  backOnly?: true;
   size: number;
 };
 
@@ -63,11 +64,11 @@ export type Artwork = {
   id: string;
   year: number;
   registrationId: string | null;
-  parent: string;
-  phone: string;
+  parent?: string;
+  phone?: string;
   child: string;
   title: string;
-  notes: string;
+  notes?: string;
   design: Design;
   parentDesign: Design;
   status: Status;

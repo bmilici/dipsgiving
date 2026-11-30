@@ -19,7 +19,7 @@ The browser converts uploads to black engraving artwork using the drawing sensit
 - Set `DIPSGIVING_KIDS_STORAGE_BUCKET` to the existing `dipsgiving.appspot.com` or `dipsgiving.firebasestorage.app` bucket, and set `DIPSGIVING_KIDS_PRODUCTION=true` in Vercel’s production environment when approved. The service uses the existing production RSVP Admin SDK configuration and admin session. Its Vercel Preview environment leaves submissions disabled.
 - Open **Kids' Artwork** in the admin portal, set the event year and submission deadline, and choose which shapes to offer. The workshop and submissions start disabled in production. The deadline entry uses the admin browser’s time zone and is stored as a UTC timestamp.
 - The default original image limit is 3.3 MB. The original and processed PNG share a single multipart request under Vercel’s standard request cap. HEIC conversion runs in the browser using native decoding when available or the on-demand [heic-to decoder](https://github.com/hoppergee/heic-to). The original bytes are saved separately. [Vercel request limits](https://vercel.com/docs/functions/limitations)
-- A host can link a submission to a unique current-event RSVP by matching the parent’s name and normalized phone. The public artwork flow accepts unregistered families and returns only submission confirmation. The per-child drawing limit uses the event year, parent phone, and normalized first name. Admin deletion frees a slot.
+- The form collects the child’s name and optional artwork title. The drawing limit uses the event year, child’s normalized name, and an anonymous browser ID. Admin deletion frees a slot. RSVP matching remains available for older submissions with parent contact details.
 
 ## LightBurn handoff
 
