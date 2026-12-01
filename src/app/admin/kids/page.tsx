@@ -42,7 +42,7 @@ function csvValue(value: unknown) {
 }
 
 function exportRows(rows: Row[]) {
-  const keys = ["id", "year", "registrationId", "parent", "phone", "child", "title", "notes", "shape", "size", "x", "y", "scale", "rotation", "contrast", "hole", "includeName", "includeYear", "includeTitle", "includeChristmas", "backMessage", "back", "status", "review", "adminNotes", "createdAt", "updatedAt"] as const;
+  const keys = ["id", "year", "registrationId", "parent", "phone", "child", "title", "quantity", "notes", "shape", "size", "x", "y", "scale", "rotation", "contrast", "hole", "includeName", "includeYear", "includeTitle", "includeChristmas", "backMessage", "back", "status", "review", "adminNotes", "createdAt", "updatedAt"] as const;
   const lines = rows.map(row => {
     const data = { ...row, ...row.design, review: row.review.join(" | ") };
     return keys.map(key => csvValue(data[key])).join(",");
@@ -162,10 +162,10 @@ function KidsAdmin() {
                 <span className="block px-3 pb-3 text-sm">{row.deleting ? "Deleting" : row.status}</span>
               </button>)}
             </div> : <div className="overflow-x-auto"><table className="w-full min-w-[680px] border-collapse text-left text-sm">
-              <thead><tr>{["Artwork", "Child", "Parent", "Year", "Shape", "Status"].map(label => <th key={label} scope="col" className="border-b border-forest/30 p-2">{label}</th>)}</tr></thead>
+              <thead><tr>{["Artwork", "Child", "Quantity", "Parent", "Year", "Shape", "Status"].map(label => <th key={label} scope="col" className="border-b border-forest/30 p-2">{label}</th>)}</tr></thead>
               <tbody>{matches.map(row => <tr key={row.id} className="border-b border-forest/15">
                 <td className="p-2"><button type="button" className="min-h-11 font-bold text-forest underline" onClick={() => setSelected(row.id)}>{row.title || "View drawing"}</button></td>
-                <td className="p-2">{row.child}</td><td className="p-2">{row.parent || "—"}</td><td className="p-2">{row.year}</td><td className="p-2">{SHAPES[row.design.shape].label}</td><td className="p-2">{row.deleting ? "Deleting" : row.status}</td>
+                <td className="p-2">{row.child}</td><td className="p-2">{row.quantity}</td><td className="p-2">{row.parent || "—"}</td><td className="p-2">{row.year}</td><td className="p-2">{SHAPES[row.design.shape].label}</td><td className="p-2">{row.deleting ? "Deleting" : row.status}</td>
               </tr>)}</tbody>
             </table></div>}
         </section>
@@ -303,6 +303,7 @@ function ArtworkDetail({ row, busy, action, close }: {
     <dl className="grid gap-3 sm:grid-cols-2">
       {(row.parent || row.phone) && <div><dt className="font-bold">Parent</dt><dd>{[row.parent, row.phone].filter(Boolean).join(" · ")}</dd></div>}
       <div><dt className="font-bold">Child</dt><dd>{row.child} · {row.year}</dd></div>
+      <div><dt className="font-bold">Quantity requested</dt><dd>{row.quantity}</dd></div>
       {row.notes && <div><dt className="font-bold">Parent notes</dt><dd className="whitespace-pre-wrap">{row.notes}</dd></div>}
       <div><dt className="font-bold">Parent’s chosen shape</dt><dd>{SHAPES[(row.parentDesign || row.design).shape].label}</dd></div>
       {(row.registrationId || (row.parent && row.phone)) && <div><dt className="font-bold">RSVP</dt><dd>{row.registrationId || "Unlinked"}</dd></div>}

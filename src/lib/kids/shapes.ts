@@ -46,6 +46,8 @@ export const DEFAULT_DRAWING_CONTRAST = 0;
 export const MAX_UPLOAD = 20_000_000;
 export const INLINE_UPLOAD_BYTES = 3_000_000;
 export const UPLOAD_PART_BYTES = 4_000_000;
+export const ORNAMENT_QUANTITIES = [1, 2, 3, 4] as const;
+export type OrnamentQuantity = typeof ORNAMENT_QUANTITIES[number];
 export const MAX_BACK_MESSAGE = 72;
 export const MAX_PROCESSED = 950_000;
 export const DEFAULT_COPY = {
@@ -74,6 +76,7 @@ export type Artwork = {
   phone?: string;
   child: string;
   title: string;
+  quantity: OrnamentQuantity;
   notes?: string;
   design: Design;
   parentDesign: Design;

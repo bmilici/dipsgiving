@@ -9,7 +9,7 @@ import { normalizeGuestName } from "@/lib/rsvp/validation";
 import { buildArtwork } from "./production";
 import { mergeKidsSettings, settingsRef } from "./config";
 import { MAX_ADJUSTMENTS_BYTES, MAX_ERASER_POINTS, MAX_ERASER_STROKES, MIN_CROP_SIZE, type DrawingAdjustments } from "./cleanup";
-import { MAX_BACK_MESSAGE, MAX_PROCESSED, MAX_UPLOAD, INLINE_UPLOAD_BYTES, UPLOAD_PART_BYTES, OFFERED_SHAPES, isShape, settingsOpen, type Artwork, type Design, type KidsSettings } from "./shapes";
+import { MAX_BACK_MESSAGE, MAX_PROCESSED, MAX_UPLOAD, INLINE_UPLOAD_BYTES, UPLOAD_PART_BYTES, OFFERED_SHAPES, ORNAMENT_QUANTITIES, isShape, settingsOpen, type Artwork, type Design, type KidsSettings } from "./shapes";
 
 export const COLLECTION = "kids_artwork";
 export const validId = (id: unknown): id is string => typeof id === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id);
@@ -245,6 +245,8 @@ export async function submitArtwork(request: Request, db: Firestore, settings: K
   if (!validId(id) || !validId(browserId)) throw new AdminError(400, "Refresh the page and try submitting again.");
   const child = textField(form.get("child"), 60, true);
   const title = textField(form.get("title"), 100);
+  const quantity = ORNAMENT_QUANTITIES.find(option => String(option) === (form.get("quantity") ?? "1"));
+  if (!quantity) throw new AdminError(400, "Choose a quantity from 1 to 4.");
   let input: unknown;
   try { input = JSON.parse(String(form.get("design"))); } catch { throw new AdminError(400, "Check the customization settings."); }
   const design = { ...validateDesign(input), size: settings.size, back: true, backOnly: true as const };
@@ -276,7 +278,7 @@ export async function submitArtwork(request: Request, db: Firestore, settings: K
       if (count >= latest.maxPerChild) throw new AdminError(409, "This child has reached the drawing limit for this browser.");
       tx.set(countRef, { count: count + 1 });
       tx.create(ref, {
-        id, year: settings.year, registrationId: null, child, title, design,
+        id, year: settings.year, registrationId: null, child, title, quantity, design,
         status: generated.review.length ? "Needs Review" : "Submitted", review: generated.review,
         adminNotes: "", adjustments, files: { ...files, parentPreview: files.preview }, parentDesign: design, childKey,
         createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
