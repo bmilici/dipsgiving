@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Bree_Serif, Cinzel, DM_Sans, Geist_Mono, Inter, Libre_Franklin } from "next/font/google";
 import "./globals.css";
 import Nav from "@/components/Nav";
+import { navigationKidsEnabled } from "@/lib/kids/config";
 import Footer from "@/components/Footer";
 import { EVENT_YEAR } from "@/lib/eventSchedule";
 import { isTestingMode, testingAssetPath } from "@/lib/testingMode";
@@ -84,7 +85,7 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
@@ -107,7 +108,7 @@ export default function RootLayout({
               : "submissions and voting are disabled."}
           </aside>
         )}
-        <Nav />
+        <Nav kidsEnabled={await navigationKidsEnabled()} />
         <div id="main-content" tabIndex={-1}>{children}</div>
         <Footer />
       </body>

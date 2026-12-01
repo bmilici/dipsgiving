@@ -4,9 +4,10 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Menu, X } from "lucide-react";
-import { isSiteRouteActive, siteNavigation, siteRoutes } from "@/lib/siteNavigation";
+import { isSiteRouteActive, kidsRoute, siteNavigation, siteRoutes } from "@/lib/siteNavigation";
 
-export default function Nav() {
+export default function Nav({ kidsEnabled = false }: { kidsEnabled?: boolean } = {}) {
+  const links = kidsEnabled ? [...siteNavigation, kidsRoute] : siteNavigation;
   const pathname = usePathname();
   const [openPathname, setOpenPathname] = useState<string | null>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -55,7 +56,7 @@ export default function Nav() {
           </Link>
 
           <div className="hidden items-center gap-1 lg:flex">
-            {siteNavigation.map((link) => (
+            {links.map((link) => (
               <Link
                 key={link.href}
                 href={link.href}
@@ -86,7 +87,7 @@ export default function Nav() {
           className={`${open ? "festival-menu-enter" : ""} border-t border-cream/15 pb-5 pt-4 lg:hidden`}
         >
           <div className="grid min-w-0 gap-2 sm:grid-cols-2">
-            {siteNavigation.map((link) => (
+            {links.map((link) => (
               <Link
                 key={link.href}
                 href={link.href}

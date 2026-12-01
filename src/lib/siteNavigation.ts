@@ -11,6 +11,8 @@ export const siteRoutes = {
   winners: { href: "/winners", label: "Champions" },
 } as const;
 
+export const kidsRoute = { href: "/kids", label: "Kids!" } as const;
+
 export const siteNavigation = [
   siteRoutes.home,
   siteRoutes.rsvp,

@@ -35,6 +35,10 @@ const nextConfig: NextConfig = {
       process.env.DIPSGIVING_MULTI_DIP_TESTING === "true" &&
       process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID === "demo-dipsgiving-rsvp-test") ? "true" : "false",
   },
+  outputFileTracingIncludes: {
+    "/api/kids": ["./node_modules/@fontsource/bree-serif/files/bree-serif-latin*-400-normal.woff"],
+    "/api/admin/kids": ["./node_modules/@fontsource/bree-serif/files/bree-serif-latin*-400-normal.woff"],
+  },
   eslint: {
     // ⚠️ Temporarily ignore ESLint errors in production builds
     ignoreDuringBuilds: true,

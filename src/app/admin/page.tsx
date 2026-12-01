@@ -107,6 +107,9 @@ function AdminDashboardContent() {
         </h1>
 
         <div className="flex flex-wrap justify-center gap-3">
+          <Link href="/admin/kids" className="rounded-lg bg-orange-700 px-4 py-2 text-sm font-medium text-white hover:bg-orange-800">
+            Kids&apos; Artwork
+          </Link>
           <Link
             href="/admin/rsvps"
             className="rounded-lg bg-orange-700 px-4 py-2 text-sm font-medium text-white hover:bg-orange-800"

@@ -49,7 +49,7 @@ function content(tree) {
   return typeof tree === "object" ? content(tree.props?.children) : String(tree);
 }
 
-function navigation(initialPath = "/") {
+function navigation(initialPath = "/", kidsEnabled = false) {
   const slots = [];
   const listeners = new Map();
   let pathname = initialPath;
@@ -102,7 +102,7 @@ function navigation(initialPath = "/") {
     render() {
       cursor = 0;
       effects = [];
-      const tree = Nav();
+      const tree = Nav({ kidsEnabled });
       for (const node of nodes(tree, (item) => item.props.ref)) {
         node.props.ref.current = { focus() { focusCount++; } };
       }
@@ -219,6 +219,13 @@ test("header labels and active states match all six shared routes in either envi
       assert.deepEqual(links(desktop).filter((link) => link.props["aria-current"] === "page").map((link) => link.props.href), [path]);
     }
   }
+});
+
+test("the enabled Kids! tab appears in desktop and mobile navigation", () => {
+  const tree = navigation("/kids", true).render();
+  const kidsLinks = links(tree).filter(link => link.props.href === "/kids");
+  assert.equal(kidsLinks.length, 2);
+  assert.ok(kidsLinks.every(link => content(link) === "Kids!" && link.props["aria-current"] === "page"));
 });
 
 test("mobile navigation uses native keyboard targets, visible focus, and 44px minimum tap sizes", () => {
