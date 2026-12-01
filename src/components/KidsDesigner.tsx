@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Camera, ImagePlus, UploadCloud } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ACCEPT_IMAGES, openDrawing, processDrawing, type Drawing } from "@/lib/kids/browser";
-import { DEFAULT_DRAWING_CONTRAST, fitDesign, INLINE_UPLOAD_BYTES, MAX_PROCESSED, MAX_BACK_MESSAGE, UPLOAD_PART_BYTES, settingsOpen, SHAPES, type Design, type KidsSettings, type ShapeId } from "@/lib/kids/shapes";
+import { DEFAULT_DRAWING_CONTRAST, fitDesign, INLINE_UPLOAD_BYTES, MAX_PROCESSED, MAX_BACK_MESSAGE, ORNAMENT_QUANTITIES, UPLOAD_PART_BYTES, settingsOpen, SHAPES, type Design, type KidsSettings, type OrnamentQuantity, type ShapeId } from "@/lib/kids/shapes";
 import { testingAssetPath } from "@/lib/testingMode";
 import { FULL_PHOTO, type Crop, type DrawingAdjustments } from "@/lib/kids/cleanup";
 import CropEditor from "./CropEditor";
@@ -16,7 +16,7 @@ const initialDesign = (settings: KidsSettings): Design => ({
   contrast: DEFAULT_DRAWING_CONTRAST, hole: settings.shapes[0] !== "none", includeName: false, includeYear: false, includeTitle: false, back: true, backOnly: true,
 });
 const initialAdjustments: DrawingAdjustments = { crop: FULL_PHOTO, strokes: [] };
-const blank = { child: "", title: "" };
+const blank = { child: "", title: "", quantity: 1 as OrnamentQuantity };
 const panel = "festival-card space-y-4 p-4 sm:p-6";
 const heading = "font-display text-2xl text-forest";
 
@@ -220,6 +220,7 @@ export default function KidsDesigner({ settings, children }: { settings: KidsSet
           <Link className="festival-button-secondary" href="/">Return to Home</Link>
           <Link className="festival-button-secondary" href="/register">RSVP</Link>
         </div>
+        <p><strong>Quantity requested</strong> {fields.quantity}</p>
         {drawing && <SubmissionPreviews drawing={drawing} design={design} labels={labels}/>}
       </section> : !settingsOpen(settings) ? <p className={panel + " mx-auto max-w-xl text-center"}>{settings.closed}</p> :
         <form className="mx-auto grid max-w-5xl gap-5" onSubmit={submit}>
@@ -327,6 +328,12 @@ export default function KidsDesigner({ settings, children }: { settings: KidsSet
                   value={fields.child} onChange={event => setFields({ ...fields, child: event.target.value })}/></label>
                 <label className="grid gap-1 font-bold">Artwork Title (optional)<input className="festival-input font-normal" maxLength={100}
                   value={fields.title} onChange={event => setFields({ ...fields, title: event.target.value })}/></label>
+                <label className="grid gap-1 font-bold">Quantity
+                  <select className="festival-input font-normal" value={fields.quantity}
+                    onChange={event => setFields({ ...fields, quantity: Number(event.target.value) as OrnamentQuantity })}>
+                    {ORNAMENT_QUANTITIES.map(quantity => <option key={quantity} value={quantity}>{quantity}</option>)}
+                  </select>
+                </label>
               </div>
               <fieldset className="grid gap-2 rounded-xl bg-cream/50 p-3 sm:grid-cols-2">
                 <legend className="px-1 font-bold">Optional back engraving</legend>
@@ -347,6 +354,7 @@ export default function KidsDesigner({ settings, children }: { settings: KidsSet
           {reviewing && drawing && <section className={panel + " mx-auto w-full max-w-3xl"}>
             <h2 ref={reviewTitle} tabIndex={-1} className={heading}>Final preview</h2>
             <p>{fields.title || `${fields.child}’s drawing`} · {SHAPES[design.shape].label}</p>
+            <p><strong>Quantity</strong> {fields.quantity}</p>
             <SubmissionPreviews drawing={drawing} design={design} labels={labels}/>
             {error && <p role="alert" className="text-red-800">{error}</p>}
             <div className="flex flex-wrap gap-3">

@@ -7,7 +7,7 @@ import { getCurrentEventName } from "@/lib/rsvp/event";
 import { normalizeGuestName, normalizeUsPhone } from "@/lib/rsvp/validation";
 import { buildArtwork } from "@/lib/kids/production";
 import { type DrawingAdjustments } from "@/lib/kids/cleanup";
-import { STATUSES, UPLOAD_PART_BYTES, type Artwork } from "@/lib/kids/shapes";
+import { ORNAMENT_QUANTITIES, STATUSES, UPLOAD_PART_BYTES, type Artwork } from "@/lib/kids/shapes";
 import { kidsDb, readKidsSettings, settingsRef } from "@/lib/kids/config";
 import { artworkForm, COLLECTION, deleteFiles, kidsBucket, kidsFailure, parseAdjustments, processedImage, storeFiles, textField, validId, validateDesign, validateSettings } from "@/lib/kids/server";
 
@@ -127,8 +127,9 @@ export async function GET(request: Request) {
     }
     const [settings, entries] = await Promise.all([readKidsSettings(db), db.collection(COLLECTION).orderBy("createdAt", "desc").get()]);
     const rows = entries.docs.map(doc => {
-      const { id, year, registrationId, parent, phone, child, title, notes, design, parentDesign, status, review, adminNotes, createdAt, updatedAt, files, deleting } = doc.data();
+      const { id, year, registrationId, parent, phone, child, title, notes, quantity, design, parentDesign, status, review, adminNotes, createdAt, updatedAt, files, deleting } = doc.data();
       return { id, year, registrationId, parent, phone, child, title, notes, design, parentDesign, status, review, adminNotes, deleting,
+        quantity: ORNAMENT_QUANTITIES.find(option => option === quantity) ?? 1,
         createdAt: createdAt?.toDate().toISOString(), updatedAt: updatedAt?.toDate().toISOString(), galleryPublished: Boolean(doc.get("galleryPublishedAt")), files };
     });
     return adminReply({ settings, rows });
