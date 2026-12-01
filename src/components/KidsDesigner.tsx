@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Camera, ImagePlus, UploadCloud } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ACCEPT_IMAGES, openDrawing, processDrawing, type Drawing } from "@/lib/kids/browser";
 import { DEFAULT_DRAWING_CONTRAST, fitDesign, INLINE_UPLOAD_BYTES, MAX_PROCESSED, MAX_BACK_MESSAGE, UPLOAD_PART_BYTES, settingsOpen, SHAPES, type Design, type KidsSettings, type ShapeId } from "@/lib/kids/shapes";
 import { testingAssetPath } from "@/lib/testingMode";
@@ -16,7 +17,7 @@ const initialDesign = (settings: KidsSettings): Design => ({
   contrast: DEFAULT_DRAWING_CONTRAST, hole: settings.shapes[0] !== "none", includeName: false, includeYear: false, includeTitle: false, back: true, backOnly: true,
 });
 const initialAdjustments: DrawingAdjustments = { crop: FULL_PHOTO, strokes: [] };
-const blank = { child: "", title: "" };
+const blank = { child: "", title: "", sharePreview: false };
 const panel = "festival-card space-y-4 p-4 sm:p-6";
 const heading = "font-display text-2xl text-forest";
 
@@ -33,7 +34,8 @@ function SubmissionPreviews({ drawing, design, labels }: {
   </div>;
 }
 
-export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
+export default function KidsDesigner({ settings, children }: { settings: KidsSettings; children?: ReactNode }) {
+  const router = useRouter();
   const [design, setDesign] = useState<Design>(() => initialDesign(settings));
   const [fields, setFields] = useState(blank);
   const [photo, setPhoto] = useState<{ image: ImageData; id: number } | null>(null);
@@ -196,6 +198,7 @@ export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
       }
       await send(endpoint, body);
       setSuccess(true);
+      if (fields.sharePreview) router.refresh();
     } catch (failure) { setError((failure as Error).message); }
     finally { setSubmitting(false); pending.current = false; }
   }
@@ -340,6 +343,13 @@ export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
                     onChange={event => setDesign({ ...design, backMessage: event.target.value })}/>
                 </label>
               </fieldset>
+              <label className="flex min-h-11 items-start gap-3 rounded-xl bg-cream/50 p-3">
+                <input type="checkbox" className="mt-1" checked={fields.sharePreview}
+                  onChange={event => setFields({ ...fields, sharePreview: event.target.checked })}/>
+                <span><strong>Share this ornament in the Kids! gallery</strong>
+                  <span className="block text-sm">Anyone can see the front preview if you share it, including any writing in the drawing. Your form details and back engraving stay private.</span>
+                </span>
+              </label>
               {adjustmentsPending && <p role="status" className="text-sm">Apply or discard your changes under Adjust Drawing before reviewing your creation.</p>}
               <button ref={reviewButton} type="submit" disabled={!canReview} className="festival-button">Review My Creation</button>
             </section>}
@@ -358,6 +368,7 @@ export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
             </div>
           </section>}
         </form>}
+      {children}
     </div>
   </main>;
 }

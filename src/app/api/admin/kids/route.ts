@@ -122,7 +122,7 @@ export async function GET(request: Request) {
     const rows = entries.docs.map(doc => {
       const { id, year, registrationId, parent, phone, child, title, notes, design, parentDesign, status, review, adminNotes, createdAt, updatedAt, files, deleting } = doc.data();
       return { id, year, registrationId, parent, phone, child, title, notes, design, parentDesign, status, review, adminNotes, deleting,
-        createdAt: createdAt?.toDate().toISOString(), updatedAt: updatedAt?.toDate().toISOString(), files };
+        createdAt: createdAt?.toDate().toISOString(), updatedAt: updatedAt?.toDate().toISOString(), galleryPublished: Boolean(doc.get("galleryPublishedAt")), files };
     });
     return adminReply({ settings, rows });
   } catch (error) { return kidsFailure(error); }
@@ -180,7 +180,7 @@ export async function POST(request: Request) {
     if (input.action === "delete") {
       const row = await db.runTransaction(async tx => {
         const current = readEntry(await tx.get(ref));
-        if (!current.deleting) tx.update(ref, { deleting: true, updatedAt: FieldValue.serverTimestamp() });
+        if (!current.deleting) tx.update(ref, { deleting: true, galleryPublishedAt: FieldValue.delete(), updatedAt: FieldValue.serverTimestamp() });
         return current;
       });
       const bucket = kidsBucket();
@@ -200,6 +200,10 @@ export async function POST(request: Request) {
     const snap = await ref.get();
     const row = readEntry(snap);
     if (row.deleting) throw new AdminError(409, "This submission is being deleted.");
+    if (input.action === "hideGallery") {
+      await ref.update({ galleryPublishedAt: FieldValue.delete(), updatedAt: FieldValue.serverTimestamp() }, { lastUpdateTime: snap.updateTime! });
+      return adminReply({ ok: true });
+    }
     if (input.action === "link") {
       await db.runTransaction(async tx => {
         const current = readEntry(await tx.get(ref));

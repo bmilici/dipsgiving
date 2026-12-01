@@ -13,6 +13,10 @@ In another terminal, run `npm run dev:kids`. Open `http://127.0.0.1:3031/kids` o
 
 The browser converts uploads to black engraving artwork using the drawing sensitivity setting and fits the image to the selected shape. The crop editor opens after upload. **Apply Crop** fits the cropped artwork to the ornament, **Skip** keeps the full photo on the first pass, and **Reset** restores the full photo in the editor. **Edit Crop** reopens the same photo. The collapsed **Adjust Drawing** section contains sensitivity and the black-and-white engraving preview. The admin editor also includes an **Eraser** for manual cleanup. The admin editor opens the private original with the saved crop, sensitivity, and eraser strokes. Apply changes there, then use **Save and Regenerate** to update the PNG, preview, and production SVG.
 
+## Public gallery
+
+Parents can choose to share the front ornament preview when they submit a drawing. Names, form details, original images and back engraving stay private. The shared front preview can include writing drawn into the artwork itself. In **Kids’ Artwork**, select **Hide from Kids! Gallery** to remove a shared ornament from public view.
+
 ## Production setup after approval
 
 - Verify the existing Firebase Storage bucket and the service account’s permission to create, read, list, and delete artwork objects. Keep the bucket private and deploy the Firestore and Storage rules from this branch. Firebase Cloud Storage requires the Blaze plan. Check the project’s current plan before provisioning or changing billing. [Firebase Storage requirements](https://firebase.google.com/docs/storage/faqs-storage-changes-announced-sept-2024)

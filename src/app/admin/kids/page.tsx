@@ -10,7 +10,7 @@ import { openDrawing, type Drawing } from "@/lib/kids/browser";
 import { inkGeometry, MAX_UPLOAD, UPLOAD_PART_BYTES, SHAPES, OFFERED_SHAPES, STATUSES, type Artwork, type KidsSettings, type ShapeId, type Status } from "@/lib/kids/shapes";
 import { adminRequest } from "@/lib/rsvp/admin-client";
 
-type Row = Artwork & { deleting?: boolean };
+type Row = Artwork & { deleting?: boolean; galleryPublished?: boolean };
 const asset = (id: string, key: keyof Row["files"], view = false) =>
   `/api/admin/kids?id=${encodeURIComponent(id)}&asset=${key}${view ? "&view=1" : ""}`;
 async function downloadOriginal(id: string, signal?: AbortSignal) {
@@ -308,6 +308,8 @@ function ArtworkDetail({ row, busy, action, close }: {
       {(row.registrationId || (row.parent && row.phone)) && <div><dt className="font-bold">RSVP</dt><dd>{row.registrationId || "Unlinked"}</dd></div>}
     </dl>
     {!row.deleting && <>
+      {row.galleryPublished && <button type="button" disabled={busy} className="festival-button-secondary"
+        onClick={() => void action({ action: "hideGallery", id: row.id }, "Ornament removed from the public gallery.")}>Hide from Kids! Gallery</button>}
       {!row.registrationId && row.parent && row.phone && <button type="button" disabled={busy} className="festival-button-secondary" onClick={() => void action({ action: "link", id: row.id }, "Matching RSVP linked.")}>Link Matching RSVP</button>}
       <div className="grid gap-3 sm:grid-cols-3">
         {(["original", "processed", "parentPreview"] as const).map((key, index) => <figure key={key} className="overflow-hidden rounded-xl border border-forest/20">

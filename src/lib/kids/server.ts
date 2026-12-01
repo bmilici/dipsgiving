@@ -245,6 +245,7 @@ export async function submitArtwork(request: Request, db: Firestore, settings: K
   if (!validId(id) || !validId(browserId)) throw new AdminError(400, "Refresh the page and try submitting again.");
   const child = textField(form.get("child"), 60, true);
   const title = textField(form.get("title"), 100);
+  const sharePreview = form.get("sharePreview") === "true";
   let input: unknown;
   try { input = JSON.parse(String(form.get("design"))); } catch { throw new AdminError(400, "Check the customization settings."); }
   const design = { ...validateDesign(input), size: settings.size, back: true, backOnly: true as const };
@@ -279,6 +280,7 @@ export async function submitArtwork(request: Request, db: Firestore, settings: K
         id, year: settings.year, registrationId: null, child, title, design,
         status: generated.review.length ? "Needs Review" : "Submitted", review: generated.review,
         adminNotes: "", adjustments, files: { ...files, parentPreview: files.preview }, parentDesign: design, childKey,
+        ...(sharePreview ? { galleryPublishedAt: FieldValue.serverTimestamp() } : {}),
         createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
       });
       return true;
