@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import AdminGate from "@/components/AdminGate";
 import { adminRequest } from "@/lib/rsvp/admin-client";
+import { DEFAULT_STOCK_MM, MAX_STOCK_MM } from "@/lib/dip-signs/layout";
 import type { DipSign } from "@/lib/dip-signs/svg";
 
 type SignIndex = {
@@ -22,6 +23,8 @@ export default function DipSignsPage() {
 function DipSigns() {
   const [data, setData] = useState<SignIndex | null>(null);
   const [error, setError] = useState("");
+  const [stock, setStock] = useState(String(DEFAULT_STOCK_MM));
+  const validStock = Number(stock) >= 2 && Number(stock) <= MAX_STOCK_MM;
   useEffect(() => {
     let active = true;
     adminRequest("dip-signs").then(index => { if (active) setData(index); })
@@ -38,27 +41,34 @@ function DipSigns() {
       {error && <p role="alert" className="festival-card p-4 text-red-800">{error}</p>}
       {!data && !error && <p role="status">Loading the confirmed dips…</p>}
       {data && <>
+        <div className="festival-card space-y-2 p-4 sm:p-6">
+          <label htmlFor="dip-sign-stock" className="block font-bold">Wood thickness (mm)</label>
+          <input id="dip-sign-stock" className="w-24 rounded border p-2" type="number" min={2} max={MAX_STOCK_MM}
+            step="0.01" value={stock} onChange={event => setStock(event.target.value)}/>
+          <p className="text-sm">Enter the measured thickness for the tab and slot. Test the fit on scrap before cutting a full sheet.</p>
+          {!validStock && <p role="alert">Enter a wood thickness from 2 to 6 mm.</p>}
+        </div>
         <section className="festival-card space-y-4 p-4 sm:p-6">
           <h2 className="font-display text-2xl text-forest">Board Layouts</h2>
-          <p>{data.board} × {data.board} mm board · Up to {data.capacity} signs per board · {data.spacing} mm minimum cut spacing · {data.margin} mm minimum edge margin</p>
+          <p>{data.board} × {data.board} mm board · Up to {data.capacity} signs with stands per board · {data.spacing} mm minimum cut spacing · {data.margin} mm minimum edge margin</p>
           {data.sheets.length ? <ul className="divide-y divide-forest/15">
             {data.sheets.map(sheet => <li key={sheet.number} className="flex flex-wrap items-center justify-between gap-2 py-3">
               <div>
                 <p className="font-bold">Sheet {sheet.number}</p>
-                <p className="text-sm">{sheet.count} {sheet.count === 1 ? "sign" : "signs"} · {sheet.rotated} rotated</p>
+                <p className="text-sm">{sheet.count} {sheet.count === 1 ? "sign" : "signs"} · {sheet.count} bases · {sheet.rotated} rotated</p>
               </div>
-              <a className="festival-button-secondary" href={`/api/admin/dip-signs?sheet=${sheet.number}`}>Download Sheet {sheet.number} SVG</a>
+              {validStock && <a className="festival-button-secondary" href={`/api/admin/dip-signs?sheet=${sheet.number}&stock=${stock}`}>Download Sheet {sheet.number} SVG</a>}
             </li>)}
           </ul> : <p>No confirmed dips are registered for the current event.</p>}
         </section>
         {data.signs.length > 0 && <section className="festival-card space-y-3 p-4 sm:p-6">
           <h2 className="font-display text-2xl text-forest">Single Signs</h2>
-          <p>100 × 75 mm each</p>
+          <p>100 × 75 mm face plus mounting tab and slotted base</p>
           <ul className="divide-y divide-forest/15">
             {data.signs.map(sign => <li className="flex flex-wrap items-center justify-between gap-2 py-3" key={sign.id}>
               <p className="font-bold">{sign.dip_name}</p>
-              <a className="festival-button-secondary" href={`/api/admin/dip-signs?dip=${encodeURIComponent(sign.id)}`}
-                aria-label={`Download SVG for ${sign.dip_name}`}>Download SVG</a>
+              {validStock && <a className="festival-button-secondary" href={`/api/admin/dip-signs?dip=${encodeURIComponent(sign.id)}&stock=${stock}`}
+                aria-label={`Download SVG for ${sign.dip_name}`}>Download SVG</a>}
             </li>)}
           </ul>
         </section>}

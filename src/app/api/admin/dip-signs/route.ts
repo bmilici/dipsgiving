@@ -1,5 +1,5 @@
 import { GET as dipFeed } from "@/app/api/dips/route";
-import { boardLayout, BOARD_MIN_MARGIN_MM, BOARD_MM, planSheets, SIGN_GAP_MM } from "@/lib/dip-signs/layout";
+import { BOARD_MIN_MARGIN_MM, BOARD_MM, DEFAULT_STOCK_MM, MAX_STOCK_MM, planStandSheets, SIGN_GAP_MM, STAND_SHEET_CAPACITY } from "@/lib/dip-signs/layout";
 import { sheetSvg, singleSignSvg, type DipSign } from "@/lib/dip-signs/svg";
 import { adminFailure, AdminError, adminReply, requireAdmin } from "@/lib/rsvp/admin-session";
 import { getRsvpDb } from "@/lib/rsvp/db";
@@ -23,23 +23,27 @@ export async function GET(request: Request) {
     if (!feed.ok) throw new AdminError(503, "The confirmed dip list is temporarily unavailable.");
     const { dips } = await feed.json() as { dips: DipSign[] };
     const signs = [...dips].sort((a, b) => a.dip_name.localeCompare(b.dip_name) || a.id.localeCompare(b.id));
-    const sheets = planSheets(signs);
+    const sheets = planStandSheets(signs);
+    const stock = Number(url.searchParams.get("stock") ?? DEFAULT_STOCK_MM);
+    if (!Number.isFinite(stock) || stock < 2 || stock > MAX_STOCK_MM) {
+      throw new AdminError(400, "Wood thickness must be between 2 and 6 mm.");
+    }
     const dip = url.searchParams.get("dip");
     const sheet = url.searchParams.get("sheet");
     if (dip !== null) {
       const sign = signs.find(dipSign => dipSign.id === dip);
       if (!sign) throw new AdminError(404, "This dip is no longer eligible.");
       const safeName = sign.dip_name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80);
-      return download(singleSignSvg(sign), `dip-sign-${safeName || "artwork"}.svg`);
+      return download(singleSignSvg(sign, stock), `dip-sign-${safeName || "artwork"}.svg`);
     }
     if (sheet !== null) {
       const layout = /^\d+$/.test(sheet) ? sheets.find(entry => entry.number === Number(sheet)) : undefined;
       if (!layout) throw new AdminError(404, "This sheet is unavailable.");
-      return download(sheetSvg(layout), `dip-signs-sheet-${layout.number}.svg`);
+      return download(sheetSvg(layout, stock), `dip-signs-sheet-${layout.number}.svg`);
     }
     return adminReply({
       signs: signs.map(({ id, dip_name }) => ({ id, dip_name })),
-      board: BOARD_MM, spacing: SIGN_GAP_MM, margin: BOARD_MIN_MARGIN_MM, capacity: boardLayout().length,
+      board: BOARD_MM, spacing: SIGN_GAP_MM, margin: BOARD_MIN_MARGIN_MM, capacity: STAND_SHEET_CAPACITY,
       sheets: sheets.map(({ number, signs }) => ({ number, count: signs.length, rotated: signs.filter(sign => sign.rotated).length })),
     });
   } catch (error) {

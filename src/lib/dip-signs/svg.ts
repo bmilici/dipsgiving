@@ -1,6 +1,6 @@
 import createQrCode from "qrcode-generator";
 import { engravingLineWidth, productionLettering } from "../kids/lettering";
-import { BOARD_MM, SIGN_WIDTH_MM, SIGN_HEIGHT_MM, type planSheets } from "./layout";
+import { BASE_HEIGHT_MM, BASE_WIDTH_MM, BOARD_MM, DEFAULT_STOCK_MM, SIGN_GAP_MM, SIGN_WIDTH_MM, SIGN_HEIGHT_MM, SLOT_CLEARANCE_MM, TAB_WIDTH_MM, type planStandSheets } from "./layout";
 
 export type DipSign = { id: string; dip_name: string };
 export const VOTING_URL = "https://www.dipsgiving.com/vote";
@@ -46,7 +46,7 @@ function nameLines(name: string) {
   return [chars.slice(0, split).join("").trim(), chars.slice(split).join("").trim()].filter(Boolean);
 }
 
-function signContent(dip: DipSign) {
+function signContent(dip: DipSign, stock: number) {
   const lines = nameLines(dip.dip_name);
   const fontSize = Math.min(7.2, 86 / Math.max(...lines.map(line => engravingLineWidth(line, 1)), 1));
   const lettering = productionLettering([
@@ -54,17 +54,36 @@ function signContent(dip: DipSign) {
     ...lines.map((line, i) => ({ line, x: 50, y: 25 + i * 7, fontSize })),
   ], ENGRAVE).elements;
   qr ??= qrPath();
-  const outline = `<path d="M0 0H${SIGN_WIDTH_MM}V${SIGN_HEIGHT_MM}H0Z" fill="none" stroke="${CUT}" stroke-width=".1"/>`;
+  const tabLeft = (SIGN_WIDTH_MM - TAB_WIDTH_MM) / 2;
+  const tabRight = tabLeft + TAB_WIDTH_MM;
+  const outline = `<path d="M0 0H${SIGN_WIDTH_MM}V${SIGN_HEIGHT_MM}H${tabRight}v${stock}H${tabLeft}v-${stock}H0Z" fill="none" stroke="${CUT}" stroke-width=".1"/>`;
   return lettering + qr + outline;
 }
 
-export function singleSignSvg(dip: DipSign) {
-  return document(SIGN_WIDTH_MM, SIGN_HEIGHT_MM, signContent(dip));
+function baseContent(stock: number) {
+  const slotWidth = TAB_WIDTH_MM + SLOT_CLEARANCE_MM;
+  const slotHeight = stock + SLOT_CLEARANCE_MM;
+  const x = (BASE_WIDTH_MM - slotWidth) / 2;
+  const y = (BASE_HEIGHT_MM - slotHeight) / 2;
+  const cut = `fill="none" stroke="${CUT}" stroke-width=".1"`;
+  return `<path d="M${x} ${y}h${slotWidth}v${slotHeight}H${x}Z" ${cut}/>` +
+    `<path d="M0 0H${BASE_WIDTH_MM}V${BASE_HEIGHT_MM}H0Z" ${cut}/>`;
 }
 
-export function sheetSvg(sheet: ReturnType<typeof planSheets<DipSign>>[number]) {
-  return document(BOARD_MM, BOARD_MM, sheet.signs.map(slot => {
+export function singleSignSvg(dip: DipSign, stock = DEFAULT_STOCK_MM) {
+  const baseY = SIGN_HEIGHT_MM + stock + SIGN_GAP_MM;
+  return document(SIGN_WIDTH_MM, baseY + BASE_HEIGHT_MM, signContent(dip, stock) +
+    `<g transform="translate(${(SIGN_WIDTH_MM - BASE_WIDTH_MM) / 2} ${baseY})">${baseContent(stock)}</g>`);
+}
+
+export function sheetSvg(sheet: ReturnType<typeof planStandSheets<DipSign>>[number], stock = DEFAULT_STOCK_MM) {
+  const signs = sheet.signs.map(slot => {
     const transform = slot.rotated ? `translate(${Number((slot.x + SIGN_HEIGHT_MM).toFixed(3))} ${slot.y}) rotate(90)` : `translate(${slot.x} ${slot.y})`;
-    return `<g transform="${transform}">${signContent(slot.item)}</g>`;
-  }).join(""));
+    return `<g transform="${transform}">${signContent(slot.item, stock)}</g>`;
+  });
+  const bases = sheet.bases.map(base => {
+    const transform = base.w === BASE_WIDTH_MM ? `translate(${base.x} ${base.y})` : `translate(${base.x + base.w} ${base.y}) rotate(90)`;
+    return `<g transform="${transform}">${baseContent(stock)}</g>`;
+  });
+  return document(BOARD_MM, BOARD_MM, [...signs, ...bases].join(""));
 }

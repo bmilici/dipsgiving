@@ -99,3 +99,81 @@ export function planSheets<T>(items: readonly T[], gap = SIGN_GAP_MM, margin = B
     };
   });
 }
+
+export const BASE_WIDTH_MM = 65;
+export const BASE_HEIGHT_MM = 30;
+export const TAB_WIDTH_MM = 24;
+export const DEFAULT_STOCK_MM = 3;
+export const MAX_STOCK_MM = 6;
+export const SLOT_CLEARANCE_MM = 0.15;
+
+type CutBounds = { x: number; y: number; w: number; h: number };
+
+function packBases(signs: SignSlot[], count: number): CutBounds[] {
+  const gap = SIGN_GAP_MM;
+  const margin = BOARD_MIN_MARGIN_MM;
+  const cuts: CutBounds[] = signs.map(sign => ({
+    x: sign.x, y: sign.y,
+    w: sign.rotated ? SIGN_HEIGHT_MM + MAX_STOCK_MM : SIGN_WIDTH_MM,
+    h: sign.rotated ? SIGN_WIDTH_MM : SIGN_HEIGHT_MM + MAX_STOCK_MM,
+  }));
+  const bases: CutBounds[] = [];
+  while (bases.length < count) {
+    const xs = [margin, ...cuts.map(cut => round(cut.x + cut.w + gap))].sort((a, b) => a - b);
+    const ys = [margin, ...cuts.map(cut => round(cut.y + cut.h + gap))].sort((a, b) => a - b);
+    let next: CutBounds | undefined;
+    for (const y of ys) {
+      for (const x of xs) {
+        for (const [w, h] of [[BASE_WIDTH_MM, BASE_HEIGHT_MM], [BASE_HEIGHT_MM, BASE_WIDTH_MM]]) {
+          if (x + w > BOARD_MM - margin || y + h > BOARD_MM - margin) continue;
+          if (cuts.every(cut => x + w + gap <= cut.x + 1e-6 || cut.x + cut.w + gap <= x + 1e-6 ||
+            y + h + gap <= cut.y + 1e-6 || cut.y + cut.h + gap <= y + 1e-6)) {
+            next = { x, y, w, h };
+            break;
+          }
+        }
+        if (next) break;
+      }
+      if (next) break;
+    }
+    if (!next) break;
+    cuts.push(next);
+    bases.push(next);
+  }
+  return bases;
+}
+
+function standPatterns() {
+  const gap = SIGN_GAP_MM;
+  const margin = BOARD_MIN_MARGIN_MM;
+  const usable = BOARD_MM - 2 * margin;
+  const patterns = [grid(usable, gap + MAX_STOCK_MM, false), grid(usable, gap + MAX_STOCK_MM, true), staggered(gap + MAX_STOCK_MM)];
+  return patterns.flatMap(pattern => Array.from({ length: pattern.length }, (_, i) => {
+    // The rotated tab extends left of its sign face.
+    const signs = pattern.slice(0, i + 1).map(slot => ({
+      ...slot, x: round(slot.x + margin + (slot.rotated ? MAX_STOCK_MM : 0)), y: round(slot.y + margin),
+    }));
+    const cuts = signs.map(sign => ({
+      x: sign.x - (sign.rotated ? MAX_STOCK_MM : 0), y: sign.y, rotated: sign.rotated,
+    }));
+    const bases = packBases(cuts, signs.length);
+    return { signs, bases };
+  })).filter(({ signs, bases }) => signs.length === bases.length && signs.every(sign =>
+    sign.x + width(sign) <= BOARD_MM - margin && sign.y + height(sign) + (sign.rotated ? 0 : MAX_STOCK_MM) <= BOARD_MM - margin
+  )).sort((a, b) => b.signs.length - a.signs.length || a.signs.filter(sign => sign.rotated).length - b.signs.filter(sign => sign.rotated).length);
+}
+
+const standLayouts = standPatterns();
+export const STAND_SHEET_CAPACITY = standLayouts[0].signs.length;
+
+export function planStandSheets<T>(items: readonly T[]) {
+  return Array.from({ length: Math.ceil(items.length / STAND_SHEET_CAPACITY) }, (_, index) => {
+    const batch = items.slice(index * STAND_SHEET_CAPACITY, (index + 1) * STAND_SHEET_CAPACITY);
+    const layout = standLayouts.find(entry => entry.signs.length === batch.length)!;
+    return {
+      number: index + 1,
+      signs: layout.signs.map((slot, i) => ({ ...slot, item: batch[i] })),
+      bases: layout.bases,
+    };
+  });
+}
