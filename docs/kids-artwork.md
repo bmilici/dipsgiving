@@ -15,7 +15,7 @@ The browser converts uploads to black engraving artwork using the drawing sensit
 
 ## Public gallery
 
-Parents can choose to share the front ornament preview when they submit a drawing. Names, form details, original images and back engraving stay private. The shared front preview can include writing drawn into the artwork itself. In **Kids’ Artwork**, select **Hide from Kids! Gallery** to remove a shared ornament from public view.
+New submissions are private. The gallery displays front previews previously shared by parents. Names, form details, original images and back engraving stay private. The shared front preview can include writing drawn into the artwork itself. In **Kids’ Artwork**, select **Hide from Kids! Gallery** to remove a shared ornament from public view.
 
 ## Production setup after approval
 

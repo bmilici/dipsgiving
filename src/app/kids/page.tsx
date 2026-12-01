@@ -26,7 +26,7 @@ export default async function KidsPage() {
           // eslint-disable-next-line @next/next/no-img-element
           <img className="aspect-square w-full rounded-xl bg-cream/50 object-contain" key={id} src={testingAssetPath(`/api/kids/gallery/${id}`)}
             width={580} height={580} loading="lazy" alt="Front of a submitted ornament"/>)}
-      </div> : <p>Shared ornaments will appear here.</p>}
+      </div> : <p>No ornaments are currently shared.</p>}
     </section>}
   </KidsDesigner>;
 }
