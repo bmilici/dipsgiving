@@ -7,7 +7,7 @@ import KidsPreview, { fitArtwork } from "@/components/KidsPreview";
 import DrawingAdjustmentEditor from "@/components/DrawingAdjustments";
 import { FULL_PHOTO, type DrawingAdjustments } from "@/lib/kids/cleanup";
 import { openDrawing, type Drawing } from "@/lib/kids/browser";
-import { inkGeometry, MAX_UPLOAD, UPLOAD_PART_BYTES, SHAPES, SHAPE_IDS, STATUSES, type Artwork, type KidsSettings, type ShapeId, type Status } from "@/lib/kids/shapes";
+import { inkGeometry, MAX_UPLOAD, UPLOAD_PART_BYTES, SHAPES, OFFERED_SHAPES, STATUSES, type Artwork, type KidsSettings, type ShapeId, type Status } from "@/lib/kids/shapes";
 import { adminRequest } from "@/lib/rsvp/admin-client";
 
 type Row = Artwork & { deleting?: boolean };
@@ -201,7 +201,7 @@ function Settings({ settings, busy, save }: { settings: KidsSettings; busy: bool
       </div>
       <fieldset className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
         <legend className="mb-2 font-bold">Available shapes</legend>
-        {SHAPE_IDS.map(key => <label key={key} className="flex items-center gap-2"><input type="checkbox" checked={draft.shapes.includes(key)}
+        {OFFERED_SHAPES.map(key => <label key={key} className="flex items-center gap-2"><input type="checkbox" checked={draft.shapes.includes(key)}
           onChange={e => change("shapes", e.target.checked ? [...draft.shapes, key] : draft.shapes.filter(value => value !== key))}/>{SHAPES[key].label}</label>)}
       </fieldset>
       {([
@@ -352,7 +352,7 @@ function ArtworkDetail({ row, busy, action, close }: {
           <div className="grid items-start gap-4 md:grid-cols-2">
             {(edited?.drawing || drawing) ? <KidsPreview drawing={(edited?.drawing || drawing)!} design={design} labels={row} onChange={setDesign}/> : <p role="status">{previewError || "Loading editable preview…"}</p>}
             <div className="grid grid-cols-2 gap-3">
-              <label>Shape<select className="festival-input" value={design.shape} onChange={e => setDesign({ ...design, shape: e.target.value as ShapeId })}>{SHAPE_IDS.map(key => <option value={key} key={key}>{SHAPES[key].label}</option>)}</select></label>
+              <label>Shape<select className="festival-input" value={design.shape} onChange={e => setDesign({ ...design, shape: e.target.value as ShapeId })}>{[...new Set([...OFFERED_SHAPES, row.design.shape])].map(key => <option value={key} key={key}>{SHAPES[key].label}</option>)}</select></label>
               <label>Production status<select className="festival-input" disabled={changed} value={status} onChange={e => setStatus(e.target.value as Status)}>{STATUSES.map(value => <option key={value}>{value}</option>)}</select></label>
               {([
                 ["size", "Longest side (mm)", 50, 250], ["scale", "Drawing scale (%)", 5, 160],

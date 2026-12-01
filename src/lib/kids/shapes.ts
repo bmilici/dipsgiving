@@ -19,6 +19,7 @@ export const SHAPES = {
 
 export type ShapeId = keyof typeof SHAPES;
 export const SHAPE_IDS = Object.keys(SHAPES) as ShapeId[];
+export const OFFERED_SHAPES: ShapeId[] = ["ball", "bell", "tree", "star", "wreath", "heart", "gift", "none"];
 export const isShape = (value: unknown): value is ShapeId => typeof value === "string" && Object.hasOwn(SHAPES, value);
 
 export type Design = {
@@ -90,7 +91,7 @@ export function fitDesign(shape: ShapeId, size: number) {
 }
 
 export function settingsOpen(settings: KidsSettings) {
-  return settings.enabled && settings.open && (!settings.deadline || Date.parse(settings.deadline) > Date.now());
+  return settings.enabled && settings.open && settings.shapes.length > 0 && (!settings.deadline || Date.parse(settings.deadline) > Date.now());
 }
 
 export function transformPoint([x, y]: Point, design: Design, width: number, height: number): Point {

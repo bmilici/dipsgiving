@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { inkGeometry, outlineFor, extentFor, physicalScale, fitDesign, SHAPE_IDS, SHAPES } from "../src/lib/kids/shapes.ts";
+import { inkGeometry, outlineFor, extentFor, physicalScale, fitDesign, SHAPE_IDS, OFFERED_SHAPES, SHAPES } from "../src/lib/kids/shapes.ts";
 
 function ink(width, height, filled) {
   const rgba = new Uint8Array(width * height * 4);
@@ -39,4 +39,13 @@ test("disconnected ink is identified and no outline produces no cutting boundary
   const drawing = ink(100, 100, (x, y) => (x < 7 || x > 92) && y > 15 && y < 85);
   assert.equal(drawing.components, 2);
   assert.equal(outlineFor(drawing, fitDesign("none", 125), 100, 100), "");
+});
+
+
+test("only the selected ornament shapes appear in new submissions", () => {
+  assert.deepEqual(OFFERED_SHAPES, ["ball", "bell", "tree", "star", "wreath", "heart", "gift", "none"]);
+  for (const id of ["stocking", "gingerbread", "snowman", "cane", "snowflake", "custom"]) {
+    assert.ok(SHAPES[id], "previous submissions must still resolve their shape");
+    assert.ok(!OFFERED_SHAPES.includes(id));
+  }
 });

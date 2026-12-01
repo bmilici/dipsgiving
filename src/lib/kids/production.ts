@@ -1,7 +1,7 @@
 import sharp from "sharp";
 import { productionLettering } from "./lettering";
 import { checkPlacement, extentFor, inkGeometry, outlineFor, physicalScale, precision, transformPoint, type Design } from "./shapes";
-import { engravingImage, labelPositions, personalization, textElements, WOOD_DEFS } from "./svg";
+import { engravingImage, labelPositions, personalization, WOOD_DEFS } from "./svg";
 
 const NS = 'xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"';
 
@@ -34,7 +34,7 @@ export async function buildArtwork(png: Buffer, design: Design, labels: { child:
   };
   const { review, holeFits, hx, hy, radius } = checkPlacement(normalizedInk, design, width, height, path, inside);
   const front = labelPositions(personalization(design, labels, "front"), "front");
-  const rear = labelPositions(personalization(design, labels, "back"), "back", 50, 50);
+  const rear = labelPositions(personalization(design, labels, "back"), "back");
   const movedInk = normalizedInk.points.map(point => transformPoint(point, design, width, height));
   if ([...front, ...rear].some(({ line, x, y, fontSize }) => {
     const half = Array.from(line).length * fontSize * 0.39;
@@ -64,7 +64,7 @@ export async function buildArtwork(png: Buffer, design: Design, labels: { child:
   const back = rear.length ? document(backLettering.elements) : null;
   const wood = path ? `<path d="${path}" fill="url(#doodleWood)" stroke="#965927" stroke-width=".65"/><path d="${path}" fill="url(#doodleGrain)"/>` : "";
   const previewSource = `<svg ${NS} width="580" height="580" viewBox="0 0 100 100"><defs>${WOOD_DEFS}${path ? `<clipPath id="ornament"><path d="${path}"/></clipPath>` : ""}</defs>
-    ${wood}<g opacity=".84" ${path ? 'clip-path="url(#ornament)"' : ""}>${art}</g>${textElements(front, "#452c21")}${design.hole && holeFits ? circle("#965927", "#fff8eb", ".65") : ""}</svg>`;
+    ${wood}<g opacity=".84" ${path ? 'clip-path="url(#ornament)"' : ""}>${art}</g>${productionLettering(front, "#452c21").elements}${design.hole && holeFits ? circle("#965927", "#fff8eb", ".65") : ""}</svg>`;
   const preview = await sharp(Buffer.from(previewSource)).png().toBuffer();
   return { processed, preview, production, back, review };
 }

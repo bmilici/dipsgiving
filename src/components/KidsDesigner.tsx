@@ -20,6 +20,19 @@ const blank = { child: "", title: "" };
 const panel = "festival-card space-y-4 p-4 sm:p-6";
 const heading = "font-display text-2xl text-forest";
 
+function SubmissionPreviews({ drawing, design, labels }: {
+  drawing: Drawing;
+  design: Design;
+  labels: { child: string; title: string; year: number };
+}) {
+  return <div className="grid gap-4 sm:grid-cols-2">
+    {(["front", "back"] as const).map(side => <figure key={side} className="min-w-0 space-y-2">
+      <figcaption className="text-center font-bold capitalize text-forest">{side}</figcaption>
+      <KidsPreview drawing={drawing} design={design} labels={labels} side={side}/>
+    </figure>)}
+  </div>;
+}
+
 export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
   const [design, setDesign] = useState<Design>(() => initialDesign(settings));
   const [fields, setFields] = useState(blank);
@@ -207,6 +220,7 @@ export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
           <Link className="festival-button-secondary" href="/">Return to Home</Link>
           <Link className="festival-button-secondary" href="/register">RSVP</Link>
         </div>
+        {drawing && <SubmissionPreviews drawing={drawing} design={design} labels={labels}/>}
       </section> : !settingsOpen(settings) ? <p className={panel + " mx-auto max-w-xl text-center"}>{settings.closed}</p> :
         <form className="mx-auto grid max-w-5xl gap-5" onSubmit={submit}>
           <div hidden={reviewing} className="space-y-5">
@@ -330,10 +344,10 @@ export default function KidsDesigner({ settings }: { settings: KidsSettings }) {
               <button ref={reviewButton} type="submit" disabled={!canReview} className="festival-button">Review My Creation</button>
             </section>}
           </div>
-          {reviewing && drawing && <section className={panel + " mx-auto w-full max-w-xl"}>
+          {reviewing && drawing && <section className={panel + " mx-auto w-full max-w-3xl"}>
             <h2 ref={reviewTitle} tabIndex={-1} className={heading}>Final preview</h2>
             <p>{fields.title || `${fields.child}’s drawing`} · {SHAPES[design.shape].label}</p>
-            <KidsPreview drawing={drawing} design={design} labels={labels}/>
+            <SubmissionPreviews drawing={drawing} design={design} labels={labels}/>
             {error && <p role="alert" className="text-red-800">{error}</p>}
             <div className="flex flex-wrap gap-3">
               <button type="button" className="festival-button-secondary" disabled={submitting} onClick={() => {

@@ -22,7 +22,7 @@ export function personalization(design: Design, labels: Labels, side: "front" | 
   ].filter(Boolean);
 }
 
-export function labelPositions(lines: string[], side: "front" | "back", x = 50, bottom = 79, width = 52) {
+export function labelPositions(lines: string[], side: "front" | "back", x = 50, bottom = side === "back" ? 50 : 79, width = 52) {
   return lines.map((line, i) => {
     const fontSize = Math.min(4.3, width / Math.max(1, Array.from(line).length * 0.76));
     return { line, x, y: side === "front" ? bottom - (lines.length - i - 1) * 5.5 : bottom + (i - (lines.length - 1) / 2) * 5.5, fontSize };
@@ -31,7 +31,7 @@ export function labelPositions(lines: string[], side: "front" | "back", x = 50, 
 
 export function textElements(lines: ReturnType<typeof labelPositions>, color: string) {
   return lines.map(({ line, x, y, fontSize }) =>
-    `<text x="${precision(x)}" y="${precision(y)}" text-anchor="middle" font-family="Arial, sans-serif" font-size="${precision(fontSize)}" fill="${color}">${escape(line)}</text>`).join("");
+    `<text x="${precision(x)}" y="${precision(y)}" text-anchor="middle" font-family="Bree Serif, serif" font-size="${precision(fontSize)}" fill="${color}">${escape(line)}</text>`).join("");
 }
 
 export function engravingImage(source: string, design: Design, width: number, height: number) {

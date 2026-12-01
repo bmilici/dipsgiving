@@ -8,15 +8,15 @@ let fonts: Font[] | undefined;
 
 function engravingFonts() {
   if (!fonts) {
-    const directory = join(process.cwd(), "node_modules/@fontsource/noto-sans/files");
-    const latin = readFileSync(join(directory, "noto-sans-latin-400-normal.woff"));
-    const extendedLatin = readFileSync(join(directory, "noto-sans-latin-ext-400-normal.woff"));
+    const directory = join(process.cwd(), "node_modules/@fontsource/bree-serif/files");
+    const latin = readFileSync(join(directory, "bree-serif-latin-400-normal.woff"));
+    const extendedLatin = readFileSync(join(directory, "bree-serif-latin-ext-400-normal.woff"));
     fonts = [latin, extendedLatin].map(buffer => parse(Uint8Array.from(buffer).buffer));
   }
   return fonts;
 }
 
-export function productionLettering(lines: Line[]) {
+export function productionLettering(lines: Line[], color = "#00FF00") {
   let usesText = false;
   let elements = "";
   for (const line of lines) {
@@ -28,7 +28,7 @@ export function productionLettering(lines: Line[]) {
     });
     if (glyphs.some(glyph => glyph === null)) {
       usesText = true;
-      elements += textElements([line], "#00FF00");
+      elements += textElements([line], color);
       continue;
     }
     const letters = glyphs.filter(glyph => glyph !== null);
@@ -43,7 +43,7 @@ export function productionLettering(lines: Line[]) {
       x += advances[i];
       return path;
     }).join("");
-    elements += `<path fill="#00FF00" d="${paths}"/>`;
+    elements += `<path fill="${color}" d="${paths}"/>`;
   }
   return { elements, usesText };
 }

@@ -7,9 +7,9 @@ import { adminClientKey, AdminError, assertAdminOrigin, adminReply } from "@/lib
 import { RSVP_LOCAL_APP, RSVP_PRODUCTION_APP } from "@/lib/rsvp/db";
 import { normalizeGuestName } from "@/lib/rsvp/validation";
 import { buildArtwork } from "./production";
-import { defaultKidsSettings, settingsRef } from "./config";
+import { mergeKidsSettings, settingsRef } from "./config";
 import { MAX_ADJUSTMENTS_BYTES, MAX_ERASER_POINTS, MAX_ERASER_STROKES, MIN_CROP_SIZE, type DrawingAdjustments } from "./cleanup";
-import { MAX_BACK_MESSAGE, MAX_PROCESSED, MAX_UPLOAD, INLINE_UPLOAD_BYTES, UPLOAD_PART_BYTES, SHAPE_IDS, isShape, settingsOpen, type Artwork, type Design, type KidsSettings } from "./shapes";
+import { MAX_BACK_MESSAGE, MAX_PROCESSED, MAX_UPLOAD, INLINE_UPLOAD_BYTES, UPLOAD_PART_BYTES, OFFERED_SHAPES, isShape, settingsOpen, type Artwork, type Design, type KidsSettings } from "./shapes";
 
 export const COLLECTION = "kids_artwork";
 export const validId = (id: unknown): id is string => typeof id === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id);
@@ -45,7 +45,7 @@ export function numberField(value: unknown, min: number, max: number) {
 }
 
 export function validateSettings(input: Record<string, unknown>): KidsSettings {
-  const shapes = Array.isArray(input.shapes) ? SHAPE_IDS.filter(shape => (input.shapes as unknown[]).includes(shape)) : [];
+  const shapes = Array.isArray(input.shapes) ? OFFERED_SHAPES.filter(shape => (input.shapes as unknown[]).includes(shape)) : [];
   const deadline = textField(input.deadline, 40);
   if ((input.enabled === true && !shapes.length) || (deadline && !Number.isFinite(Date.parse(deadline)))) throw new AdminError(400, "Choose available shapes and a valid deadline.");
   return {
@@ -267,7 +267,7 @@ export async function submitArtwork(request: Request, db: Firestore, settings: K
     const created = await db.runTransaction(async tx => {
       const [entry, config, counter] = await tx.getAll(ref, settingsRef(db), countRef);
       if (entry.exists) return false;
-      const latest = { ...defaultKidsSettings(), ...config.data() };
+      const latest = mergeKidsSettings(config.data());
       if (!settingsOpen(latest)) throw new AdminError(403, latest.closed);
       if (latest.year !== settings.year || latest.size !== settings.size || !latest.shapes.includes(design.shape) || original.data.length > latest.maxUpload) {
         throw new AdminError(409, "The workshop settings changed. Refresh the page and try again.");

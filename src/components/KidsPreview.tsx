@@ -26,10 +26,11 @@ type Props = {
   drawing: Drawing;
   design: Design;
   labels: { child: string; title: string; year: number };
+  side?: "front" | "back";
   onChange?: (design: Design) => void;
 };
 
-export default function KidsPreview({ drawing, design, labels, onChange }: Props) {
+export default function KidsPreview({ drawing, design, labels, side = "front", onChange }: Props) {
   const id = useId();
   const drag = useRef<{ x: number; y: number; originX: number; originY: number } | null>(null);
   const { path, review, holeFits, hx, hy, radius } = useMemo(() => drawingPlacement(drawing, design), [drawing, design]);
@@ -49,7 +50,7 @@ export default function KidsPreview({ drawing, design, labels, onChange }: Props
 
   return <div>
     <svg viewBox="0 0 100 100" role={onChange ? "group" : "img"}
-      aria-label={onChange ? "Artwork preview. Drag the drawing or use arrow keys to move it." : "Final artwork preview"}
+      aria-label={onChange ? "Artwork preview. Drag the drawing or use arrow keys to move it." : side === "front" ? "Front ornament preview" : "Back ornament preview"}
       tabIndex={onChange ? 0 : undefined}
       className={`mx-auto block aspect-square w-full max-w-md rounded-2xl border border-forest/15 p-1 shadow-inner bg-[#fff8eb] ${onChange ? "touch-none cursor-grab active:cursor-grabbing" : ""}`}
       onPointerDown={event => {
@@ -80,16 +81,16 @@ export default function KidsPreview({ drawing, design, labels, onChange }: Props
         <path d={path} fill={`url(#${id}-wood)`} stroke="#965927" strokeWidth=".65"/>
         <path d={path} fill={`url(#${id}-grain)`}/>
       </>}
-      <g clipPath={path ? `url(#${id}-shape)` : undefined}>
+      {side === "front" && <g clipPath={path ? `url(#${id}-shape)` : undefined}>
         <image href={drawing.url} x={-w / 2} y={-h / 2} width={w} height={h}
           transform={`translate(${design.x} ${design.y}) rotate(${design.rotation})`} opacity=".84"/>
-      </g>
-      {labelPositions(personalization(design, labels, "front"), "front").map(({ line, x, y, fontSize }, index) =>
-        <text key={index} x={x} y={y} fontFamily="Arial, sans-serif" textAnchor="middle" fontSize={fontSize} fill="#452c21">{line}</text>)}
+      </g>}
+      {labelPositions(personalization(design, labels, side), side).map(({ line, x, y, fontSize }, index) =>
+        <text key={index} x={x} y={y} className="font-display" textAnchor="middle" fontSize={fontSize} fill="#452c21">{line}</text>)}
       {design.hole && holeFits && <circle cx={hx} cy={hy} r={radius} fill="#fff8eb" stroke="#965927" strokeWidth=".65"/>}
     </svg>
-    {personalization(design, labels, "back").length > 0 && <p className="mt-2 text-center text-sm">Back engraving: {personalization(design, labels, "back").join(" · ")}</p>}
-    {review.length > 0 && <ul aria-live="polite" className="mt-3 space-y-1 rounded-xl bg-gold/20 p-3 text-sm text-espresso">
+    {onChange && side === "front" && personalization(design, labels, "back").length > 0 && <p className="mt-2 text-center text-sm">Back engraving: {personalization(design, labels, "back").join(" · ")}</p>}
+    {side === "front" && review.length > 0 && <ul aria-live="polite" className="mt-3 space-y-1 rounded-xl bg-gold/20 p-3 text-sm text-espresso">
       {review.map(message => <li key={message}>{message}</li>)}
     </ul>}
   </div>;

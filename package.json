@@ -19,7 +19,7 @@
     "dev:kids": "DIPSGIVING_RSVP_LOOKUP_LOCAL_TEST=true DIPSGIVING_KIDS_LOCAL=true FIRESTORE_EMULATOR_HOST=127.0.0.1:8189 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9199 STORAGE_EMULATOR_HOST=http://127.0.0.1:9299 DIPSGIVING_ADMIN_PASSCODE=local-demo-admin-passcode NEXT_PUBLIC_FIREBASE_PROJECT_ID=demo-dipsgiving-rsvp-test NEXT_PUBLIC_FIREBASE_API_KEY=demo-dipsgiving-browser NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=demo-dipsgiving-rsvp-test.appspot.com next dev --hostname 127.0.0.1 --port 3031"
   },
   "dependencies": {
-    "@fontsource/noto-sans": "5.3.0",
+    "@fontsource/bree-serif": "5.3.0",
     "@radix-ui/react-slot": "^1.2.3",
     "@supabase/supabase-js": "^2.76.1",
     "class-variance-authority": "^0.7.1",
