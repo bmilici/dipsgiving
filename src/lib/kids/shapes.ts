@@ -40,6 +40,7 @@ export type Design = {
   size: number;
 };
 
+export const LEGACY_NO_OUTLINE_REVIEW = "A cutting boundary needs to be chosen by the host.";
 export const STATUSES = ["Submitted", "Needs Review", "Ready to Engrave", "Engraved", "Ready for Dipsgiving", "Picked Up"] as const;
 export type Status = typeof STATUSES[number];
 export const DEFAULT_DRAWING_CONTRAST = 0;
@@ -164,7 +165,7 @@ export function inkGeometry(data: Uint8Array | Uint8ClampedArray, width: number,
 
 type Edge = { end: number; direction: number };
 
-function paddedExterior(points: Point[], cell: number, radius: number): Point[] {
+function paddedExterior(points: Point[], cell: number, radius: number, fillInterior = false): Point[] {
   const pad = Math.ceil(radius) + 1;
   const cols = Math.max(...points.map(([x]) => Math.floor(x / cell))) + 1 + 2 * pad;
   const rows = Math.max(...points.map(([, y]) => Math.floor(y / cell))) + 1 + 2 * pad;
@@ -178,6 +179,23 @@ function paddedExterior(points: Point[], cell: number, radius: number): Point[] 
       const dx = Math.floor(Math.sqrt(radius * radius - dy * dy));
       mask.fill(1, (y + dy) * cols + x - dx, (y + dy) * cols + x + dx + 1);
     }
+  }
+  if (fillInterior) {
+    // Mark the background reachable from the photo edges; ink details enclosed
+    // by the outer silhouette should not become separate pieces.
+    const outside = [0];
+    mask[0] = 2;
+    for (let i = 0; i < outside.length; i++) {
+      const p = outside[i];
+      const x = p % cols;
+      for (const next of [x > 0 ? p - 1 : -1, x + 1 < cols ? p + 1 : -1, p - cols, p + cols]) {
+        if (next >= 0 && next < mask.length && mask[next] === 0) {
+          mask[next] = 2;
+          outside.push(next);
+        }
+      }
+    }
+    for (let i = 0; i < mask.length; i++) mask[i] = mask[i] === 2 ? 0 : 1;
   }
   const edges = new Map<number, Edge[]>();
   function edge(start: number, end: number, direction: number) {
@@ -238,8 +256,21 @@ export type Ink = ReturnType<typeof inkGeometry>;
 export const precision = (value: number) => Number(value.toFixed(3));
 
 export function outlineFor(ink: Ink, design: Design, width: number, height: number) {
-  if (design.shape !== "custom") return SHAPES[design.shape].path;
+  if (design.shape !== "custom" && design.shape !== "none") return SHAPES[design.shape].path;
   if (!ink.points.length) return "";
+  if (design.shape === "none") {
+    if (ink.points.length < 3) return "";
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const point of ink.points) {
+      const [x, y] = transformPoint(point, design, width, height);
+      minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+      minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+    }
+    const cellScale = ink.cell * design.scale / Math.max(width, height);
+    const clearance = Math.max(maxX - minX, maxY - minY) / (design.size - 2);
+    const exterior = paddedExterior(ink.points, ink.cell, clearance / cellScale + .71, true);
+    return exterior.length >= 3 ? polygonPath(exterior.map(point => transformPoint(point, design, width, height))) : "";
+  }
   const points = convexHull(ink.points.map(point => transformPoint(point, design, width, height)));
   if (points.length < 3) return "";
   const span = Math.max(...[0, 1].map(axis => Math.max(...points.map(p => p[axis])) - Math.min(...points.map(p => p[axis]))));
@@ -271,7 +302,7 @@ export function extentFor(path: string) {
 }
 
 export function physicalScale(design: Design, path: string) {
-  if (design.shape === "custom" && path) {
+  if ((design.shape === "custom" || design.shape === "none") && path) {
     const { left, top, right, bottom } = extentFor(path);
     return design.size / Math.max(right - left, bottom - top);
   }
@@ -291,7 +322,7 @@ export function checkPlacement(
   inside: (x: number, y: number) => boolean,
 ) {
   const review: string[] = [];
-  if (design.shape === "none") review.push("A cutting boundary needs to be chosen by the host.");
+  if (design.shape === "none" && !path) review.push("This drawing has separate marks or no continuous silhouette. Review the cut path before engraving.");
   if (design.shape === "custom" && (!path || ink.components !== 1)) review.push("The custom outline needs review for disconnected marks or an unsuitable boundary.");
   const mm = physicalScale(design, path);
   const [hx, hy] = holeFor(design, path);
@@ -301,7 +332,7 @@ export function checkPlacement(
     const clearance = 4 / mm;
     return inside(hx + Math.cos(angle) * clearance, hy + Math.sin(angle) * clearance);
   }).every(Boolean);
-  const edgeClearance = 1.5 / mm + ink.cell * design.scale / Math.max(width, height) * 0.71;
+  const edgeClearance = (design.shape === "none" ? .5 : 1.5) / mm + ink.cell * design.scale / Math.max(width, height) * 0.71;
   const art = ink.points.map(point => transformPoint(point, design, width, height));
   if (path && art.some(([x, y]) => !inside(x, y) || !inside(x + edgeClearance, y) ||
     !inside(x - edgeClearance, y) || !inside(x, y + edgeClearance) || !inside(x, y - edgeClearance))) {

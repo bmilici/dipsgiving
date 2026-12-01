@@ -15,6 +15,7 @@ export function drawingPlacement(drawing: Drawing, design: Design) {
 
 export function fitArtwork(drawing: Drawing, design: Design) {
   const result = { ...design, ...fitDesign(design.shape, design.size) };
+  if (result.shape === "none") return result;
   while (result.scale > 6 && drawingPlacement(drawing, result).review.some(message =>
     message.startsWith("Some artwork") || message.startsWith("The ornament hole") && design.shape !== "custom" && design.shape !== "none")) {
     result.scale--;

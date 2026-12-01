@@ -1,14 +1,18 @@
 type GalleryArtwork = {
   galleryPublishedAt?: unknown;
   deleting?: unknown;
+  galleryUseCurrentPreview?: unknown;
+  design?: { backOnly?: unknown };
   parentDesign?: { backOnly?: unknown };
-  files?: { parentPreview?: unknown };
+  files?: { parentPreview?: unknown; preview?: unknown };
 };
 
-/** Only the exact front preview generated at opt-in can be shared. */
+/** Expose an opted-in front preview or an admin-approved front preview. */
 export function publicPreviewPath(id: string, row: GalleryArtwork | undefined) {
-  const path = row?.files?.parentPreview;
-  return row?.galleryPublishedAt && !row.deleting && row.parentDesign?.backOnly === true &&
+  const current = row?.galleryUseCurrentPreview === true;
+  const path = current ? row?.files?.preview : row?.files?.parentPreview;
+  const design = current ? row?.design : row?.parentDesign;
+  return row?.galleryPublishedAt && !row.deleting && design?.backOnly === true &&
     typeof path === "string" && path.startsWith(`kids_artwork/${id}/`) && path.endsWith("/preview.png")
     ? path
     : null;

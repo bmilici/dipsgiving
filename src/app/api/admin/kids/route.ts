@@ -7,7 +7,7 @@ import { getCurrentEventName } from "@/lib/rsvp/event";
 import { normalizeGuestName, normalizeUsPhone } from "@/lib/rsvp/validation";
 import { buildArtwork } from "@/lib/kids/production";
 import { type DrawingAdjustments } from "@/lib/kids/cleanup";
-import { ORNAMENT_QUANTITIES, STATUSES, UPLOAD_PART_BYTES, type Artwork } from "@/lib/kids/shapes";
+import { LEGACY_NO_OUTLINE_REVIEW, ORNAMENT_QUANTITIES, STATUSES, UPLOAD_PART_BYTES, type Artwork } from "@/lib/kids/shapes";
 import { kidsDb, readKidsSettings, settingsRef } from "@/lib/kids/config";
 import { artworkForm, COLLECTION, deleteFiles, kidsBucket, kidsFailure, parseAdjustments, processedImage, storeFiles, textField, validId, validateDesign, validateSettings } from "@/lib/kids/server";
 
@@ -48,7 +48,8 @@ async function saveArtworkEdit(
   const design = validateDesign(input.design);
   const before = row.design as Artwork["design"];
   const changed = (Object.keys(design) as (keyof Artwork["design"])[]).some(key => design[key] !== before[key]);
-  if (!changed && !edited) {
+  const needsSilhouette = design.shape === "none" && row.review?.includes(LEGACY_NO_OUTLINE_REVIEW);
+  if (!changed && !edited && !needsSilhouette) {
     await ref.update({ status, adminNotes, updatedAt: FieldValue.serverTimestamp() }, { lastUpdateTime: snap.updateTime! });
     return;
   }
@@ -212,6 +213,13 @@ export async function POST(request: Request) {
     const snap = await ref.get();
     const row = readEntry(snap);
     if (row.deleting) throw new AdminError(409, "This submission is being deleted.");
+    if (input.action === "showGallery") {
+      if (input.parentPermission !== true || row.design?.backOnly !== true || !row.files?.preview) {
+        throw new AdminError(400, "Confirm the parent agreed to share the front preview.");
+      }
+      await ref.update({ galleryPublishedAt: FieldValue.serverTimestamp(), galleryUseCurrentPreview: true, updatedAt: FieldValue.serverTimestamp() }, { lastUpdateTime: snap.updateTime! });
+      return adminReply({ ok: true });
+    }
     if (input.action === "hideGallery") {
       await ref.update({ galleryPublishedAt: FieldValue.delete(), updatedAt: FieldValue.serverTimestamp() }, { lastUpdateTime: snap.updateTime! });
       return adminReply({ ok: true });
