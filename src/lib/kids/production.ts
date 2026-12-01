@@ -18,7 +18,7 @@ export async function buildArtwork(png: Buffer, design: Design, labels: { child:
   if (!normalizedInk.points.length) return null;
   const processed = await sharp(data, { raw: { width, height, channels: 4 } }).png().toBuffer();
   const path = outlineFor(normalizedInk, design, width, height);
-  const bounds = path && design.shape === "custom" ? extentFor(path) : { left: 0, top: 0, right: 100, bottom: 100 };
+  const bounds = path && (design.shape === "custom" || design.shape === "none") ? extentFor(path) : { left: 0, top: 0, right: 100, bottom: 100 };
   const maskLeft = Math.floor(Math.min(-1, bounds.left - 1));
   const maskTop = Math.floor(Math.min(-1, bounds.top - 1));
   const maskWidth = Math.ceil(Math.max(101, bounds.right + 1) - maskLeft);

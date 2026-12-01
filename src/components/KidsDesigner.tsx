@@ -304,6 +304,7 @@ export default function KidsDesigner({ settings, children }: { settings: KidsSet
               </section>
               <section className={panel}>
                 <h2 className={heading}>3. Make it yours</h2>
+                {design.shape === "none" && <p className="text-sm">The cut follows your drawing’s shape. Separate marks may need a manual cut path.</p>}
                 <KidsPreview drawing={drawing} design={design} labels={labels} onChange={setDesign}/>
                 <p className="text-sm">Drag the artwork to move it. On a keyboard, focus the preview and use the arrow keys.</p>
                 <div className="grid grid-cols-2 gap-3">

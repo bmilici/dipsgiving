@@ -15,3 +15,12 @@ test("the gallery exposes only the opted-in front preview for the requested reco
     assert.equal(publicPreviewPath(id, { ...shared, files: { parentPreview: "kids_artwork/drawing/version/" + filename } }), null);
   }
 });
+
+
+test("an approved current preview can be shared without exposing front personalization", () => {
+  const path = "kids_artwork/drawing/edited/preview.png";
+  const shared = { galleryPublishedAt: new Date(), galleryUseCurrentPreview: true, design: { backOnly: true }, files: { preview: path } };
+  assert.equal(publicPreviewPath("drawing", shared), path);
+  assert.equal(publicPreviewPath("drawing", { ...shared, design: { backOnly: false } }), null);
+  assert.equal(publicPreviewPath("drawing", { ...shared, galleryPublishedAt: undefined }), null);
+});

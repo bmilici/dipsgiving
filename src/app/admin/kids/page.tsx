@@ -7,7 +7,7 @@ import KidsPreview, { fitArtwork } from "@/components/KidsPreview";
 import DrawingAdjustmentEditor from "@/components/DrawingAdjustments";
 import { FULL_PHOTO, type DrawingAdjustments } from "@/lib/kids/cleanup";
 import { openDrawing, type Drawing } from "@/lib/kids/browser";
-import { inkGeometry, MAX_UPLOAD, UPLOAD_PART_BYTES, SHAPES, OFFERED_SHAPES, STATUSES, type Artwork, type KidsSettings, type ShapeId, type Status } from "@/lib/kids/shapes";
+import { inkGeometry, LEGACY_NO_OUTLINE_REVIEW, MAX_UPLOAD, UPLOAD_PART_BYTES, SHAPES, OFFERED_SHAPES, STATUSES, type Artwork, type KidsSettings, type ShapeId, type Status } from "@/lib/kids/shapes";
 import { adminRequest } from "@/lib/rsvp/admin-client";
 
 type Row = Artwork & { deleting?: boolean; galleryPublished?: boolean };
@@ -293,7 +293,7 @@ function ArtworkDetail({ row, busy, action, close }: {
   const editedUrl = edited?.drawing.url;
   useEffect(() => () => { if (editedUrl) URL.revokeObjectURL(editedUrl); }, [editedUrl]);
 
-  const changed = Boolean(edited) || Object.keys(design).some(key => design[key as keyof typeof design] !== row.design[key as keyof typeof design]);
+  const changed = Boolean(edited) || (design.shape === "none" && row.review.includes(LEGACY_NO_OUTLINE_REVIEW)) || Object.keys(design).some(key => design[key as keyof typeof design] !== row.design[key as keyof typeof design]);
 
   return <section className={section}>
     <header className="flex flex-wrap items-center justify-between gap-2">
@@ -309,6 +309,11 @@ function ArtworkDetail({ row, busy, action, close }: {
       {(row.registrationId || (row.parent && row.phone)) && <div><dt className="font-bold">RSVP</dt><dd>{row.registrationId || "Unlinked"}</dd></div>}
     </dl>
     {!row.deleting && <>
+      {!row.galleryPublished && row.design.backOnly && <button type="button" disabled={busy} className="festival-button-secondary" onClick={() => {
+        if (window.confirm("The front preview will be public. Has the parent given permission to share it?")) {
+          void action({ action: "showGallery", id: row.id, parentPermission: true }, "Ornament shown in the public gallery.");
+        }
+      }}>Show in Kids! Gallery</button>}
       {row.galleryPublished && <button type="button" disabled={busy} className="festival-button-secondary"
         onClick={() => void action({ action: "hideGallery", id: row.id }, "Ornament removed from the public gallery.")}>Hide from Kids! Gallery</button>}
       {!row.registrationId && row.parent && row.phone && <button type="button" disabled={busy} className="festival-button-secondary" onClick={() => void action({ action: "link", id: row.id }, "Matching RSVP linked.")}>Link Matching RSVP</button>}
