@@ -24,6 +24,14 @@ function readEntry(snap: DocumentSnapshot) {
   return record;
 }
 
+async function clearRetiredFiles(ref: DocumentSnapshot["ref"], paths: string[]) {
+  if (!paths.length) return;
+  if (await deleteFiles(kidsBucket(), Object.fromEntries(paths.map((path, index) => [index, path])))) {
+    // The update can race with deletion of the entire submission.
+    await ref.update({ retiredFiles: FieldValue.arrayRemove(...paths) }).catch(() => undefined);
+  }
+}
+
 async function saveArtworkEdit(
   snap: DocumentSnapshot,
   input: Record<string, unknown>,
@@ -49,6 +57,9 @@ async function saveArtworkEdit(
   const generated = await buildArtwork(png, design, row as Artwork);
   if (!generated) throw new AdminError(400, "The drawing contains no visible lines.");
   const files = await storeFiles(bucket, `${COLLECTION}/${ref.id}/${randomUUID()}/`, generated);
+  const preserved = new Set([row.files.original, row.files.parentPreview || row.files.preview, row.files.replacement]);
+  const retired = Object.values(row.files).filter((value): value is string => typeof value === "string" && !preserved.has(value));
+
   try {
     await ref.firestore.runTransaction(async tx => {
       if (!(await tx.get(ref)).updateTime?.isEqual(snap.updateTime!)) throw new AdminError(409, "The submission changed. Refresh and try again.");
@@ -56,6 +67,7 @@ async function saveArtworkEdit(
         design, adminNotes, ...(edited ? { adjustments: edited.adjustments } : {}),
         files: { ...files, original: row.files.original, parentPreview: row.files.parentPreview || row.files.preview,
           ...(row.files.replacement ? { replacement: row.files.replacement } : {}) },
+        ...(retired.length ? { retiredFiles: FieldValue.arrayUnion(...retired) } : {}),
         review: generated.review, status: generated.review.length || row.files.replacement ? "Needs Review" : "Submitted",
         updatedAt: FieldValue.serverTimestamp(),
       });
@@ -64,12 +76,7 @@ async function saveArtworkEdit(
     await deleteFiles(bucket, files);
     throw error;
   }
-  const previous = { ...row.files };
-  delete previous.original;
-  delete previous.parentPreview;
-  delete previous.replacement;
-  if (!row.files.parentPreview || row.files.parentPreview === row.files.preview) delete previous.preview;
-  await deleteFiles(bucket, previous);
+  await clearRetiredFiles(ref, retired);
 }
 
 export async function GET(request: Request) {
@@ -162,13 +169,16 @@ export async function POST(request: Request) {
       try {
         await db.runTransaction(async tx => {
           if (!(await tx.get(ref)).updateTime?.isEqual(snap.updateTime!)) throw new AdminError(409, "The submission changed. Refresh and try again.");
-          tx.update(ref, { "files.replacement": path, status: "Needs Review", updatedAt: FieldValue.serverTimestamp() });
+          tx.update(ref, {
+            "files.replacement": path, status: "Needs Review", updatedAt: FieldValue.serverTimestamp(),
+            ...(row.files.replacement ? { retiredFiles: FieldValue.arrayUnion(row.files.replacement) } : {}),
+          });
         });
       } catch (error) {
         await deleteFiles(bucket, { replacement: path });
         throw error;
       }
-      if (row.files.replacement) await deleteFiles(bucket, { replacement: row.files.replacement });
+      if (row.files.replacement) await clearRetiredFiles(ref, [row.files.replacement]);
       return adminReply({ ok: true });
     }
     const input = await adminBody(request);
@@ -184,8 +194,9 @@ export async function POST(request: Request) {
         return current;
       });
       const bucket = kidsBucket();
-      const [assets] = await bucket.getFiles({ prefix: `${COLLECTION}/${ref.id}/` });
-      if (!await deleteFiles(bucket, Object.fromEntries(assets.map((asset, index) => [index, asset.name])))) {
+      const paths = [...new Set([...Object.values(row.files), ...(row.retiredFiles || [])])];
+      if (!paths.every((path): path is string => typeof path === "string" && path.startsWith(`${COLLECTION}/${ref.id}/`)) ||
+        !await deleteFiles(bucket, Object.fromEntries(paths.map((path, index) => [index, path])))) {
         throw new AdminError(503, "Some files could not be removed. Retry deletion.");
       }
       await db.runTransaction(async tx => {
