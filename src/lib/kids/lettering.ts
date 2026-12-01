@@ -16,31 +16,41 @@ function engravingFonts() {
   return fonts;
 }
 
+function lineGlyphs(text: string, fontSize: number) {
+  const fonts = engravingFonts();
+  const characters = Array.from(text.normalize("NFC"));
+  const glyphs = characters.map(char => {
+    const font = fonts.find(candidate => candidate.charToGlyphIndex(char) !== 0);
+    return font ? { font, glyph: font.charToGlyph(char) } : null;
+  });
+  if (glyphs.some(glyph => glyph === null)) return null;
+  const letters = glyphs.filter(glyph => glyph !== null);
+  const advances = letters.map(({ font, glyph }, i) => {
+    const following = letters[i + 1];
+    const kerning = following?.font === font ? font.getKerningValue(glyph, following.glyph) : 0;
+    return ((glyph.advanceWidth ?? 0) + kerning) * fontSize / font.unitsPerEm;
+  });
+  return { letters, advances, width: advances.reduce((total, advance) => total + advance, 0) };
+}
+
+export function engravingLineWidth(text: string, fontSize: number) {
+  return lineGlyphs(text, fontSize)?.width ?? Array.from(text).length * fontSize;
+}
+
 export function productionLettering(lines: Line[], color = "#00FF00") {
   let usesText = false;
   let elements = "";
   for (const line of lines) {
-    const fonts = engravingFonts();
-    const characters = Array.from(line.line.normalize("NFC"));
-    const glyphs = characters.map(char => {
-      const font = fonts.find(candidate => candidate.charToGlyphIndex(char) !== 0);
-      return font ? { font, glyph: font.charToGlyph(char) } : null;
-    });
-    if (glyphs.some(glyph => glyph === null)) {
+    const layout = lineGlyphs(line.line, line.fontSize);
+    if (!layout) {
       usesText = true;
       elements += textElements([line], color);
       continue;
     }
-    const letters = glyphs.filter(glyph => glyph !== null);
-    const advances = letters.map(({ font, glyph }, i) => {
-      const following = letters[i + 1];
-      const kerning = following?.font === font ? font.getKerningValue(glyph, following.glyph) : 0;
-      return ((glyph.advanceWidth ?? 0) + kerning) * line.fontSize / font.unitsPerEm;
-    });
-    let x = line.x - advances.reduce((total, advance) => total + advance, 0) / 2;
-    const paths = letters.map(({ glyph }, i) => {
+    let x = line.x - layout.width / 2;
+    const paths = layout.letters.map(({ glyph }, i) => {
       const path = glyph.getPath(x, line.y, line.fontSize).toPathData(3);
-      x += advances[i];
+      x += layout.advances[i];
       return path;
     }).join("");
     elements += `<path fill="${color}" d="${paths}"/>`;

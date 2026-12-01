@@ -37,6 +37,7 @@ const nextConfig: NextConfig = {
   },
   outputFileTracingIncludes: {
     "/api/kids": ["./node_modules/@fontsource/bree-serif/files/bree-serif-latin*-400-normal.woff"],
+    "/api/admin/dip-signs": ["./node_modules/@fontsource/bree-serif/files/bree-serif-latin*-400-normal.woff"],
     "/api/admin/kids": ["./node_modules/@fontsource/bree-serif/files/bree-serif-latin*-400-normal.woff"],
   },
   eslint: {
