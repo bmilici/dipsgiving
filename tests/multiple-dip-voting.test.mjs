@@ -164,3 +164,22 @@ test("long Unicode legacy dip IDs keep their exact voting identity", async () =>
   assert.deepEqual(plain((await service.context("legacy-unicode")).dip_ids), [id]);
   assert.equal(db.records.get(`registrations/${id}`).votes, 5);
 });
+
+test("scheduled voting blocks writes until opening and a manual close still takes precedence", async () => {
+  const { isVotingOpen } = module("src/lib/rsvp/event.ts");
+  const opensAt = Date.parse("2026-12-05T21:00:00Z");
+  assert.equal(isVotingOpen({ votingOpen: true, votingOpensAt: opensAt }, opensAt - 1), false);
+  assert.equal(isVotingOpen({ votingOpen: true, votingOpensAt: opensAt }, opensAt), true);
+  assert.equal(isVotingOpen({ votingOpen: false, votingOpensAt: opensAt }, opensAt + 1), false);
+  assert.equal(isVotingOpen({ votingOpen: true, votingOpensAt: "invalid" }, opensAt + 1), false);
+
+  const future = Date.now() + 60_000;
+  const { db, service } = setup({ "eventSettings/current": { eventName: event, year: 2026, votingOpen: true, votingOpensAt: future } });
+  assert.deepEqual(plain(await service.context("scheduled")), { year: 2026, voting_open: false, dip_ids: [], opens_at: future });
+  await assert.rejects(service.setVote("scheduled", { dip_id: "a", selected: true }), /isn’t open/);
+  assert.equal(db.records.get("registrationDips/a").votes, 0);
+  db.records.get("eventSettings/current").votingOpensAt = Date.now() - 1;
+  assert.deepEqual(plain(await service.setVote("scheduled", { dip_id: "a", selected: true })), {
+    year: 2026, voting_open: true, dip_ids: ["a"],
+  });
+});

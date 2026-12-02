@@ -28,6 +28,7 @@ const productionMultiDip = process.env.VERCEL_ENV === "production" &&
 const nextConfig: NextConfig = {
   ...(developmentPreview ? { basePath: "/testing" } : {}),
   env: {
+    NEXT_PUBLIC_DIP_SIGN_CREATION: process.env.VERCEL_ENV === "production" ? "false" : "true",
     NEXT_PUBLIC_DESIGN_PREVIEW: developmentPreview ? "true" : "false",
     NEXT_PUBLIC_RSVP_LOOKUP_TESTING: rsvpLookupTesting ? "true" : "false",
     NEXT_PUBLIC_RSVP_LOCAL_DEMO: localDemoReview ? "true" : "false",

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { FieldValue, type Firestore, type DocumentData } from "firebase-admin/firestore";
 import { RsvpService, RsvpError, LOOKUP_FAILURE, SESSION_TTL_SECONDS } from "./service";
-import { getCurrentEventName } from "./event";
+import { getCurrentEventName, isVotingOpen } from "./event";
 import { normalizeGuestName, normalizeUsPhone, normalizeDipName, validateNewRsvp, validateLookup, validateDip, RsvpValidationError } from "./validation";
 import { competitionEventLock, competitionYear, isPendingName, readCompetitionRecords, type CompetitionRecord, type DipStatus } from "./dip-records";
 import { readInvitationList, hasInvitationPhone, stageRsvpInvitation, touchInvitationList, logInvitationSyncFailure } from "./invitation-sync";
@@ -135,7 +135,7 @@ export class MultiDipRsvpService extends RsvpService {
       if (!guestIdentity) throw new RsvpError("lookup_failed", 404, LOOKUP_FAILURE);
       const records = await readCompetitionRecords(this.db, tx, event);
       const ballots = await tx.get(this.db.collection("userVotes"));
-      const dips = ownDips(records, matches[0].id, settings?.votingOpen === true, ballotIds(ballots.docs));
+      const dips = ownDips(records, matches[0].id, isVotingOpen(settings), ballotIds(ballots.docs));
       tx.create(this.db.collection("_rsvpLookupSessions").doc(hash(token)), {
         registration_id: matches[0].id, event, identity: guestIdentity,
         expires_at: Date.now() + SESSION_TTL_SECONDS * 1000, delete_after: new Date(Date.now() + SESSION_TTL_SECONDS * 1000),
@@ -165,7 +165,7 @@ export class MultiDipRsvpService extends RsvpService {
       if (!current || current.event !== event || matchingIdentity(current) !== session.identity) throw sessionError();
       const records = await readCompetitionRecords(this.db, tx, event);
       const ballots = await tx.get(this.db.collection("userVotes"));
-      const voted = ballotIds(ballots.docs), open = settings?.votingOpen === true;
+      const voted = ballotIds(ballots.docs), open = isVotingOpen(settings);
       const operation = this.db.doc(`_rsvpDipOperations/${hash(`${registration.id}:${raw.request_id}`)}`);
       const prior = (await tx.get(operation)).data();
       if (prior) {

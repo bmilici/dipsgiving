@@ -9,7 +9,7 @@ import { siteRoutes } from "@/lib/siteNavigation";
 import { isTestingMode, testingAssetPath } from "@/lib/testingMode";
 import { watchPublicDips, type PublicDip, type PublicDipFeed } from "@/lib/rsvp/public-dips";
 
-type Ballot = { year: number; voting_open: boolean; dip_ids: string[] };
+type Ballot = { year: number; voting_open: boolean; dip_ids: string[]; opens_at?: number };
 
 function ballotResponse(value: unknown): Ballot {
   if (!value || typeof value !== "object") throw new Error("Could not load your ballot. Please try again.");
@@ -19,8 +19,15 @@ function ballotResponse(value: unknown): Ballot {
       new Set(data.dip_ids).size !== data.dip_ids.length) {
     throw new Error("Could not load your ballot. Please try again.");
   }
-  return { year: data.year as number, voting_open: data.voting_open, dip_ids: data.dip_ids as string[] };
+  const opensAt = data.opens_at;
+  return { year: data.year as number, voting_open: data.voting_open, dip_ids: data.dip_ids as string[],
+    ...(typeof opensAt === "number" && Number.isSafeInteger(opensAt) && opensAt > 0 && opensAt <= 8.64e15
+      ? { opens_at: opensAt } : {}) };
 }
+
+const easternStartTime = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/New_York", dateStyle: "long", timeStyle: "short",
+});
 
 /** The opt-in local review uses the same individual dip IDs for cards and ballots. */
 export default function MultiDipVotePage() {
@@ -50,6 +57,7 @@ export default function MultiDipVotePage() {
     let active = true;
     const controller = new AbortController();
     let refreshing = false;
+    let openingTimer: number | undefined;
     const refresh = async () => {
       if (busy.current || refreshing) return;
       refreshing = true;
@@ -69,7 +77,14 @@ export default function MultiDipVotePage() {
         }
         if (!response.ok) throw new Error();
         const next = ballotResponse(await response.json());
-        if (active && !busy.current && version === ballotVersion.current) setBallot(next);
+        if (active && !busy.current && version === ballotVersion.current) {
+          setBallot(next);
+          if (openingTimer !== undefined) window.clearTimeout(openingTimer);
+          if (next.opens_at !== undefined) {
+            const delay = Math.max(1000, next.opens_at - Date.now());
+            openingTimer = window.setTimeout(refresh, Math.min(delay, 2_147_483_647));
+          }
+        }
       } catch {
         if (active) setStatus("Could not load your ballot. Please refresh and try again.");
       } finally {
@@ -79,7 +94,13 @@ export default function MultiDipVotePage() {
     void refresh();
     window.addEventListener("focus", refresh);
     window.addEventListener("pageshow", refresh);
-    return () => { active = false; controller.abort(); window.removeEventListener("focus", refresh); window.removeEventListener("pageshow", refresh); };
+    return () => {
+      active = false;
+      controller.abort();
+      if (openingTimer !== undefined) window.clearTimeout(openingTimer);
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("pageshow", refresh);
+    };
   }, []);
 
   async function voteFor(dipId: string, addOnly = false) {
@@ -130,7 +151,9 @@ export default function MultiDipVotePage() {
           <Link href={siteRoutes.home.href} className="mt-4 inline-flex min-h-11 items-center rounded-md text-sm font-semibold text-orange-700 underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold">Back to Home</Link>
         </header>
         {isTestingMode && <p className="festival-card p-5">This is a design preview. Voting is disabled and no votes will be submitted.</p>}
-        {ballot && !ballot.voting_open && <p className="rounded-2xl border border-gold/60 bg-gold/15 px-5 py-4 text-sm text-foreground">Voting isn’t open yet.</p>}
+        {ballot && !ballot.voting_open && <p className="rounded-2xl border border-gold/60 bg-gold/15 px-5 py-4 text-sm text-foreground">{ballot.opens_at === undefined
+          ? "Voting isn’t open yet."
+          : `Voting opens ${easternStartTime.format(ballot.opens_at)} Eastern Time.`}</p>}
         {dips.some((dip) => dip.votes > 0) && (
           <section className="festival-card p-4 sm:p-7">
             <h2 className="mb-6 text-center font-display text-2xl text-foreground sm:text-3xl">Current Top 3 Dips</h2>

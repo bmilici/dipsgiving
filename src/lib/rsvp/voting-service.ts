@@ -1,8 +1,8 @@
 import { FieldValue, type DocumentData, type Firestore } from "firebase-admin/firestore";
 import { competitionEventLock, competitionYear, readCompetitionRecords } from "./dip-records";
-import { getCurrentEventName } from "./event";
+import { getCurrentEventName, isVotingOpen, votingStartAt } from "./event";
 
-export type BallotContext = { year: number; voting_open: boolean; dip_ids: string[] };
+export type BallotContext = { year: number; voting_open: boolean; dip_ids: string[]; opens_at?: number };
 
 export class VoteError extends Error {
   constructor(public readonly status: number, message: string) {
@@ -50,7 +50,10 @@ export class VotingService {
       const settings = (await tx.get(this.db.doc("eventSettings/current"))).data();
       const year = competitionYear(settings);
       const ballot = await tx.get(this.db.collection("userVotes").doc(`${uid}_${year}`));
-      return { year, voting_open: settings?.votingOpen === true, dip_ids: ballotIds(ballot.data(), uid, year) };
+      const votingOpen = isVotingOpen(settings);
+      const opensAt = settings?.votingOpen === true && !votingOpen ? votingStartAt(settings) : null;
+      return { year, voting_open: votingOpen, dip_ids: ballotIds(ballot.data(), uid, year),
+        ...(opensAt === null ? {} : { opens_at: opensAt }) };
     });
   }
 
@@ -61,7 +64,7 @@ export class VotingService {
       const settings = (await tx.get(this.db.doc("eventSettings/current"))).data();
       const event = getCurrentEventName(settings);
       const year = competitionYear(settings);
-      if (settings?.votingOpen !== true) throw new VoteError(409, "Voting isn’t open yet.");
+      if (!isVotingOpen(settings)) throw new VoteError(409, "Voting isn’t open yet.");
       // Public edits and additions take this same event lock. A vote cannot
       // race an edit of a candidate into a different dish or pending status.
       const lock = competitionEventLock(this.db, event);
