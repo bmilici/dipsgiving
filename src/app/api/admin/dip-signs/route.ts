@@ -28,6 +28,17 @@ export async function GET(request: Request) {
     if (!Number.isFinite(stock) || stock < 2 || stock > MAX_STOCK_MM) {
       throw new AdminError(400, "Wood thickness must be between 2 and 6 mm.");
     }
+    const selectedIds = url.searchParams.getAll("selected");
+    if (selectedIds.length) {
+      const ids = new Set(selectedIds);
+      if (selectedIds.length > STAND_SHEET_CAPACITY || ids.size !== selectedIds.length) {
+        throw new AdminError(400, `Choose up to ${STAND_SHEET_CAPACITY} distinct dips for a custom sheet.`);
+      }
+      const selected = signs.filter(sign => ids.has(sign.id));
+      if (selected.length !== ids.size) throw new AdminError(404, "One or more selected dips are no longer eligible.");
+      const [layout] = planStandSheets(selected);
+      return download(sheetSvg(layout, stock), "dip-signs-custom-sheet.svg");
+    }
     const dip = url.searchParams.get("dip");
     const sheet = url.searchParams.get("sheet");
     if (dip !== null) {

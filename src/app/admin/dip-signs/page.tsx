@@ -24,6 +24,10 @@ function DipSigns() {
   const [data, setData] = useState<SignIndex | null>(null);
   const [error, setError] = useState("");
   const [stock, setStock] = useState(String(DEFAULT_STOCK_MM));
+  const [selected, setSelected] = useState<string[]>([]);
+  const atCapacity = selected.length >= (data?.capacity ?? 0);
+  const customQuery = new URLSearchParams({ stock });
+  selected.forEach(id => customQuery.append("selected", id));
   const validStock = Number(stock) >= 2 && Number(stock) <= MAX_STOCK_MM;
   useEffect(() => {
     let active = true;
@@ -62,11 +66,28 @@ function DipSigns() {
           </ul> : <p>No confirmed dips are registered for the current event.</p>}
         </section>
         {data.signs.length > 0 && <section className="festival-card space-y-3 p-4 sm:p-6">
-          <h2 className="font-display text-2xl text-forest">Single Signs</h2>
-          <p>100 × 75 mm face plus mounting tab and slotted base</p>
+          <h2 className="font-display text-2xl text-forest">Custom Sheet and Single Signs</h2>
+          <p>Select up to {data.capacity} dips for one board. Each sign includes a slotted base.</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <p role="status">{selected.length} of {data.capacity} selected</p>
+            {validStock && selected.length > 0 && <a className="festival-button-secondary"
+              href={`/api/admin/dip-signs?${customQuery}`}>Download Custom Sheet SVG</a>}
+            {selected.length > 0 && <button type="button" className="festival-button-secondary"
+              onClick={() => setSelected([])}>Clear Selection</button>}
+          </div>
           <ul className="divide-y divide-forest/15">
             {data.signs.map(sign => <li className="flex flex-wrap items-center justify-between gap-2 py-3" key={sign.id}>
-              <p className="font-bold">{sign.dip_name}</p>
+              <label className="flex min-h-11 items-center gap-3 font-bold">
+                <input type="checkbox" checked={selected.includes(sign.id)} disabled={atCapacity && !selected.includes(sign.id)}
+                  onChange={event => {
+                    const checked = event.target.checked;
+                    setSelected(current => {
+                      if (!checked) return current.filter(id => id !== sign.id);
+                      return current.length < data.capacity ? [...current, sign.id] : current;
+                    });
+                  }}/>
+                {sign.dip_name}
+              </label>
               {validStock && <a className="festival-button-secondary" href={`/api/admin/dip-signs?dip=${encodeURIComponent(sign.id)}&stock=${stock}`}
                 aria-label={`Download SVG for ${sign.dip_name}`}>Download SVG</a>}
             </li>)}
