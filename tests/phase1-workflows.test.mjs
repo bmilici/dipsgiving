@@ -55,7 +55,7 @@ function componentHarness(file, options = {}) {
     },
     async runTransaction(_db, callback) {
       calls.transaction++;
-      await callback({
+      return callback({
         async get(ref) {
           calls.read.push(ref.path);
           if (ref.path.startsWith("userVotes/")) {
@@ -89,6 +89,7 @@ function componentHarness(file, options = {}) {
     },
     "@/lib/firebase": { getClientDB: () => db, getClientAuth: () => auth },
     "@/lib/rsvp/multi-dip-mode": { isMultiDipEnabled: false },
+    "@/components/DipVotePrompt": { __esModule: true, default: "dip-vote-prompt" },
     "@/components/MultiDipVotePage": { __esModule: true, default: "multi-dip-vote-preview" },
     "@/components/MultiDipChampionsPage": { __esModule: true, default: "multi-dip-champions-preview" },
     "@/lib/eventSettings": {
@@ -274,8 +275,8 @@ function voting(options = {}) {
   return componentHarness("src/app/vote/page.tsx", {
     votingOpen: true,
     ...options,
-    // Auth readiness, dips, busy id, status, selected dips: existing hook order.
-    state: [options.authReady ?? true, dipRows, null, null, votes],
+    // Auth readiness, loading, dips, busy id, status, and selected dips.
+    state: [options.authReady ?? true, false, dipRows, null, null, votes],
     persistedVotes: options.persistedVotes ?? votes,
   });
 }

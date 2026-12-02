@@ -15,7 +15,7 @@ const rows = [
 ];
 function harness(options = {}) {
   const guest = { uid: "verified-guest", async getIdToken() { return "demo-token"; } };
-  const state = [options.guest === false ? null : guest, rows, { year: 2026, voting_open: options.open ?? true, dip_ids: options.votes ?? [] }, null, null, false, { current: false }, { current: { async refresh() { calls.refresh++; } } }, { current: 0 }];
+  const state = [rows, options.guest === false ? null : { year: 2026, voting_open: options.open ?? true, dip_ids: options.votes ?? [] }, null, null, false, { current: false }, { current: { async refresh() { calls.refresh++; } } }, { current: 0 }];
   const calls = { requests: [], refresh: 0, feeds: [], auth: 0 };
   const effects = [];
   const listeners = new Map();
@@ -29,12 +29,13 @@ function harness(options = {}) {
       useEffect(effect) { effects.push(effect); },
     },
     "react/jsx-runtime": { jsx: element, jsxs: element },
+    "@/components/DipVotePrompt": { __esModule: true, default: "dialog" },
     "next/link": { __esModule: true, default: "a" },
     "firebase/auth": {
       onAuthStateChanged(_auth, callback) { calls.auth++; callback(guest); return () => {}; },
       async signInAnonymously() { throw new Error("Unexpected anonymous sign-in blocked"); },
     },
-    "@/lib/firebase": { getClientAuth: () => ({}) },
+    "@/lib/firebase": { getClientAuth: () => ({ currentUser: guest, async authStateReady() {} }) },
     "@/lib/siteNavigation": navigationModule,
     "@/lib/testingMode": { isTestingMode: options.testing ?? false, testingAssetPath: path => path },
     "@/lib/rsvp/public-dips": { watchPublicDips(next, _error, scope) { calls.feeds.push(scope); next(rows); return { close() {}, async refresh() { calls.refresh++; } }; } },
@@ -92,13 +93,14 @@ test("same-RSVP dips render separate cards, separate totals and independently se
   assert.match(text(tree), /1 \/ 3/);
 });
 
-test("selecting another dip sends its own ID and desired state with the Firebase token", async () => {
+test("selecting another dip sends its own ID and desired state using the established voter cookie", async () => {
   const ui = harness({ votes: ["dip_a"] });
   await button(ui.render(), "dip_b").props.onClick();
   assert.equal(ui.calls.requests.length, 1);
   const request = ui.calls.requests[0];
   assert.equal(request.url, "/api/vote");
-  assert.equal(request.config.headers.Authorization, "Bearer demo-token");
+  assert.equal(request.config.headers.Authorization, undefined);
+  assert.equal(request.config.credentials, "same-origin");
   assert.deepEqual(JSON.parse(request.config.body), { dip_id: "dip_b", selected: true });
   const tree = ui.render();
   assert.equal(button(tree, "dip_a").props["aria-pressed"], true);
@@ -165,12 +167,12 @@ test("a late ballot refresh cannot overwrite a newer saved selection", async () 
     ? { ok: true, async json() { return { year: 2026, voting_open: true, dip_ids: ["dip_a"] }; } }
     : new Promise(resolve => { finishRefresh = resolve; }) });
   ui.render();
-  const clean = ui.effects[2]();
+  const clean = ui.effects[1]();
   await tick();
   await button(ui.render(), "dip_a").props.onClick();
   finishRefresh({ ok: true, async json() { return { year: 2026, voting_open: true, dip_ids: [] }; } });
   await tick();
   assert.equal(button(ui.render(), "dip_a").props["aria-pressed"], true);
-  assert.deepEqual(plain(ui.state[2].dip_ids), ["dip_a"]);
+  assert.deepEqual(plain(ui.state[1].dip_ids), ["dip_a"]);
   clean();
 });

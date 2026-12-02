@@ -4,17 +4,18 @@ import { getRsvpDb } from "@/lib/rsvp/db";
 import { multiDipServerEnabled } from "@/lib/rsvp/multi-dip-mode";
 import { RSVP_TEST_PROJECT } from "@/lib/rsvp/testing-db";
 import { VotingService, VoteError } from "@/lib/rsvp/voting-service";
+import { issueVoterCookie, readVoterCookie } from "@/lib/rsvp/voter-cookie";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-function reply(value: unknown, status = 200) {
+function reply(value: unknown, status = 200, cookie?: string) {
   return Response.json(value, { status, headers: {
-    "Cache-Control": "no-store, private", "Vary": "Authorization", "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "no-store, private", "Vary": "Cookie, Authorization", ...(cookie ? { "Set-Cookie": cookie } : {}), "X-Content-Type-Options": "nosniff",
   } });
 }
 
-async function authorize(request: Request): Promise<string> {
+async function authorizeFirebase(request: Request): Promise<string> {
   const authorization = request.headers.get("authorization") || "";
   if (!/^Bearer [^\s]{1,8192}$/.test(authorization)) throw new VoteError(401, "Please refresh and try again.");
   let app;
@@ -83,8 +84,11 @@ export async function GET(request: Request) {
   if (!multiDipServerEnabled()) return reply({ error: "Not found." }, 404);
   try {
     const db = getRsvpDb();
-    const uid = await authorize(request);
-    return reply(await new VotingService(db).context(uid));
+    // Preserve the original ballot key when a browser first exchanges its Firebase token.
+    const savedUid = readVoterCookie(request);
+    const uid = savedUid ?? await authorizeFirebase(request);
+    const ballot = await new VotingService(db).context(uid);
+    return reply(ballot, 200, savedUid ? undefined : issueVoterCookie(uid));
   } catch (error) { return failure(error); }
 }
 
@@ -93,7 +97,7 @@ export async function POST(request: Request) {
   if (!sameOrigin(request)) return reply({ error: "This request could not be processed." }, 403);
   try {
     const db = getRsvpDb();
-    const uid = await authorize(request);
+    const uid = readVoterCookie(request) ?? await authorizeFirebase(request);
     return reply(await new VotingService(db).setVote(uid, await readBody(request)));
   } catch (error) { return failure(error); }
 }

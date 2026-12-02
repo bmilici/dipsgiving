@@ -1,3 +1,4 @@
+import * as crypto from "node:crypto";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -36,17 +37,26 @@ function api({ enabled = true, production = false, authHost = production ? undef
       },
     },
   };
+  const env = { FIREBASE_AUTH_EMULATOR_HOST: authHost, FIRESTORE_EMULATOR_HOST: firestoreHost,
+    NEXT_PUBLIC_FIREBASE_PROJECT_ID: project, VERCEL_ENV: hostingEnv, ...(production ? { VERCEL: "1" } : {}),
+    DIPSGIVING_VOTER_COOKIE_SECRET: "fake-test-only-secret-for-production-mode" };
+  let now = Date.now();
+  const cookieExports = {};
+  const cookieSource = ts.transpileModule(readFileSync(new URL("../src/lib/rsvp/voter-cookie.ts", import.meta.url), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  vm.runInNewContext(cookieSource, { exports: cookieExports, Date: { now: () => now }, Buffer, process: { env }, require: () => crypto });
+  modules["@/lib/rsvp/voter-cookie"] = cookieExports;
   const exports = {};
   const source = ts.transpileModule(readFileSync(new URL("../src/app/api/vote/route.ts", import.meta.url), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   vm.runInNewContext(source, {
     exports, Response, Headers, URL, Buffer,
-    process: { env: { FIREBASE_AUTH_EMULATOR_HOST: authHost, FIRESTORE_EMULATOR_HOST: firestoreHost,
-      NEXT_PUBLIC_FIREBASE_PROJECT_ID: project, VERCEL_ENV: hostingEnv, ...(production ? { VERCEL: "1" } : {}) } },
+    process: { env },
     require(name) { assert(Object.hasOwn(modules, name), `Unmocked dependency blocked: ${name}`); return modules[name]; },
   });
-  return { ...exports, calls, result };
+  return { ...exports, calls, result, advanceTime(ms) { now += ms; } };
 }
 const request = (method, options = {}) => new Request("http://localhost:3023/api/vote", {
   method,
@@ -71,7 +81,7 @@ test("ballots come only from the verified Firebase guest and use private uncache
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), route.result);
   assert.equal(response.headers.get("cache-control"), "no-store, private");
-  assert.equal(response.headers.get("vary"), "Authorization");
+  assert.equal(response.headers.get("vary"), "Cookie, Authorization");
   assert.deepEqual(route.calls.context, ["authenticated-anonymous-guest"]);
   assert.deepEqual(route.calls.verified, ["signed-demo-token"]);
   assert.equal(route.calls.initialized[0].options.projectId, "demo-dipsgiving-rsvp-test");
@@ -165,6 +175,27 @@ test("production voting verifies tokens with the existing production app and nev
   }));
   assert.equal(selected.status, 200);
   assert.deepEqual(JSON.parse(JSON.stringify(route.calls.votes)), [{ uid: "authenticated-anonymous-guest", input: { dip_id: "legacy-persistent-id", selected: true } }]);
+});
+
+test("the production cookie preserves the existing ballot without Firebase and rejects tampering", async () => {
+  const route = api({ production: true });
+  const first = await route.GET(request("GET"));
+  const cookieHeader = first.headers.get("set-cookie");
+  assert.match(cookieHeader, /^__Host-dipsgiving-voter=/);
+  assert.match(cookieHeader, /Path=\/; Max-Age=31536000; HttpOnly; SameSite=Lax; Secure$/);
+  const cookie = cookieHeader.split(";")[0];
+  const restored = await route.GET(request("GET", { headers: { Authorization: "", Cookie: cookie } }));
+  assert.equal(restored.status, 200);
+  assert.equal(restored.headers.get("set-cookie"), null);
+  assert.deepEqual(await restored.json(), route.result);
+  const posted = await route.POST(request("POST", { headers: { Authorization: "", Cookie: cookie } }));
+  assert.equal(posted.status, 200);
+  assert.equal(route.calls.votes[0].uid, "authenticated-anonymous-guest");
+  assert.deepEqual(route.calls.verified, ["signed-demo-token"]);
+  const tampered = cookie.slice(0, -1) + (cookie.endsWith("A") ? "B" : "A");
+  assert.equal((await route.GET(request("GET", { headers: { Authorization: "", Cookie: tampered } }))).status, 401);
+  route.advanceTime(365 * 24 * 60 * 60 * 1000);
+  assert.equal((await route.GET(request("GET", { headers: { Authorization: "", Cookie: cookie } }))).status, 401);
 });
 
 test("production rejects inherited emulator flags, wrong projects and missing production app without fallback", async () => {

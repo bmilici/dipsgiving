@@ -70,6 +70,7 @@ function uiModules(env) {
     "../../components/InlineRegisterForm": "legacy-register-form",
     "../../../components/InlineRegisterForm": "legacy-register-form",
     "@/components/PhoneRsvpForm": "phone-rsvp-form",
+    "@/components/DipVotePrompt": "dip-vote-prompt",
     "@/components/MultiDipVotePage": "individual-dip-vote-page",
     "@/components/MultiDipChampionsPage": "individual-dip-champions-page",
     "@/components/EmptyState": "empty-state",

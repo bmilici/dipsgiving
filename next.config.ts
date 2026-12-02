@@ -44,6 +44,14 @@ const nextConfig: NextConfig = {
     // ⚠️ Temporarily ignore ESLint errors in production builds
     ignoreDuringBuilds: true,
   },
+  async redirects() {
+    return process.env.VERCEL_ENV === "production" ? [{
+      source: "/vote",
+      missing: [{ type: "host", value: "www.dipsgiving.com" }],
+      destination: "https://www.dipsgiving.com/vote",
+      permanent: true,
+    }] : [];
+  },
   async headers() {
     if (developmentPreview || localDemoReview) {
       // Next automatically adds the base path when this is a /testing build.

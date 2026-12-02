@@ -78,3 +78,14 @@ test("testing rewrites and noindex headers remain isolated from live routes", as
   }
   assert(!(await config.headers()).some(({ source }) => source === "/api/:path*" || source === "/api/text-to-speech"), "Existing text-to-speech caching stays unchanged");
 });
+
+test("production voting links on other hosts redirect to the QR host", async () => {
+  const config = loadTypeScript("next.config.ts", { VERCEL_ENV: "production" }).default;
+  assert.deepEqual(plain(await config.redirects()), [{
+    source: "/vote",
+    missing: [{ type: "host", value: "www.dipsgiving.com" }],
+    destination: "https://www.dipsgiving.com/vote",
+    permanent: true,
+  }]);
+  assert.deepEqual(plain(await loadTypeScript("next.config.ts").default.redirects()), []);
+});

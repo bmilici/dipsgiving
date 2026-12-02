@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import DipVotePrompt from "@/components/DipVotePrompt";
-import { onAuthStateChanged, signInAnonymously, type User } from "firebase/auth";
+import { signInAnonymously } from "firebase/auth";
 import { getClientAuth } from "@/lib/firebase";
 import { siteRoutes } from "@/lib/siteNavigation";
 import { isTestingMode, testingAssetPath } from "@/lib/testingMode";
@@ -24,8 +24,6 @@ function ballotResponse(value: unknown): Ballot {
 
 /** The opt-in local review uses the same individual dip IDs for cards and ballots. */
 export default function MultiDipVotePage() {
-  const auth = getClientAuth();
-  const [guest, setGuest] = useState<User | null>(null);
   const [dips, setDips] = useState<PublicDip[]>([]);
   const [ballot, setBallot] = useState<Ballot | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -34,23 +32,6 @@ export default function MultiDipVotePage() {
   const busy = useRef(false);
   const feed = useRef<PublicDipFeed | null>(null);
   const ballotVersion = useRef(0);
-
-  useEffect(() => {
-    if (isTestingMode || !auth) return;
-    let active = true;
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
-      if (!active) return;
-      if (user) setGuest(user);
-      else {
-        setGuest(null);
-        setBallot(null);
-        void signInAnonymously(auth).catch(() => {
-          if (active) setStatus("Could not prepare your ballot. Please refresh and try again.");
-        });
-      }
-    });
-    return () => { active = false; unsubscribe(); };
-  }, [auth]);
 
   useEffect(() => {
     const subscription = watchPublicDips((rows) => {
@@ -65,31 +46,44 @@ export default function MultiDipVotePage() {
   }, []);
 
   useEffect(() => {
-    if (!guest || isTestingMode) return;
+    if (isTestingMode) return;
     let active = true;
     const controller = new AbortController();
+    let refreshing = false;
     const refresh = async () => {
-      if (busy.current) return;
+      if (busy.current || refreshing) return;
+      refreshing = true;
       const version = ballotVersion.current;
       try {
-        const token = await guest.getIdToken();
-        const response = await fetch(testingAssetPath("/api/vote"), {
-          headers: { Authorization: `Bearer ${token}` }, cache: "no-store", signal: controller.signal,
-        });
+        const url = testingAssetPath("/api/vote");
+        const options = { credentials: "same-origin", cache: "no-store", signal: controller.signal } as const;
+        let response = await fetch(url, options);
+        if (response.status === 401) {
+          const auth = getClientAuth();
+          if (!auth) throw new Error();
+          await auth.authStateReady();
+          if (!active) return;
+          const user = auth.currentUser ?? (await signInAnonymously(auth)).user;
+          const token = await user.getIdToken();
+          response = await fetch(url, { ...options, headers: { Authorization: `Bearer ${token}` } });
+        }
         if (!response.ok) throw new Error();
         const next = ballotResponse(await response.json());
         if (active && !busy.current && version === ballotVersion.current) setBallot(next);
       } catch {
         if (active) setStatus("Could not load your ballot. Please refresh and try again.");
+      } finally {
+        refreshing = false;
       }
     };
     void refresh();
     window.addEventListener("focus", refresh);
-    return () => { active = false; controller.abort(); window.removeEventListener("focus", refresh); };
-  }, [guest]);
+    window.addEventListener("pageshow", refresh);
+    return () => { active = false; controller.abort(); window.removeEventListener("focus", refresh); window.removeEventListener("pageshow", refresh); };
+  }, []);
 
   async function voteFor(dipId: string, addOnly = false) {
-    if (isTestingMode || !guest || !ballot?.voting_open || busy.current) return false;
+    if (isTestingMode || !ballot?.voting_open || busy.current) return false;
     const selected = addOnly || !ballot.dip_ids.includes(dipId);
     if (selected && ballot.dip_ids.length >= 3 && !ballot.dip_ids.includes(dipId)) return false;
     busy.current = true;
@@ -97,12 +91,12 @@ export default function MultiDipVotePage() {
     setBusyId(dipId);
     setStatus(null);
     try {
-      const token = await guest.getIdToken();
       const response = await fetch(testingAssetPath("/api/vote"), {
         method: "POST", credentials: "same-origin", cache: "no-store",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ dip_id: dipId, selected }),
       });
+      if (response.status === 401) throw new Error("Please allow cookies for Dipsgiving, then refresh and try again.");
       const data: unknown = await response.json();
       if (!response.ok) {
         const error = data && typeof data === "object" ? (data as { error?: unknown }).error : null;
@@ -149,14 +143,15 @@ export default function MultiDipVotePage() {
           </section>
         )}
         <div className="festival-card px-5 py-5 sm:px-7">
-          <div className="font-display text-2xl text-foreground">Your votes used: {votes.length} / 3</div>
+          <div className="font-display text-2xl text-foreground">Your votes used: {ballot ? `${votes.length} / 3` : "—"}</div>
+          {ballot && <p className="mt-1 text-sm font-semibold" aria-live="polite">{3 - votes.length} votes remaining</p>}
           <div className="mt-1 text-sm text-muted-foreground">You can vote for up to three different dips. Each dip competes individually.</div>
         </div>
         {status && <div className="festival-card px-5 py-4 text-sm text-foreground" role="status" aria-live="polite">{status}</div>}
         {loading && <p role="status" className="py-6 text-center text-muted-foreground">Loading the dip ballot…</p>}
         <div className="grid gap-5 sm:grid-cols-2">{dips.map((dip) => {
           const selected = votes.includes(dip.id);
-          const disabled = isTestingMode || !guest || !ballot?.voting_open || busyId !== null || (!selected && votes.length >= 3);
+          const disabled = isTestingMode || !ballot?.voting_open || busyId !== null || (!selected && votes.length >= 3);
           return <div key={dip.id} className="festival-card min-w-0 p-5 sm:p-7">
             <h2 className="break-words font-display text-2xl leading-snug text-foreground">{dip.dip_name}</h2>
             <div className="mt-2 text-sm text-muted-foreground">by {dip.name || "RSVP’d guest"}</div>
