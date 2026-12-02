@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import DipVotePrompt from "@/components/DipVotePrompt";
 import { onAuthStateChanged, signInAnonymously, type User } from "firebase/auth";
 import { getClientAuth } from "@/lib/firebase";
 import { siteRoutes } from "@/lib/siteNavigation";
@@ -87,10 +88,10 @@ export default function MultiDipVotePage() {
     return () => { active = false; controller.abort(); window.removeEventListener("focus", refresh); };
   }, [guest]);
 
-  async function voteFor(dipId: string) {
-    if (isTestingMode || !guest || !ballot?.voting_open || busy.current) return;
-    const selected = !ballot.dip_ids.includes(dipId);
-    if (selected && ballot.dip_ids.length >= 3) return;
+  async function voteFor(dipId: string, addOnly = false) {
+    if (isTestingMode || !guest || !ballot?.voting_open || busy.current) return false;
+    const selected = addOnly || !ballot.dip_ids.includes(dipId);
+    if (selected && ballot.dip_ids.length >= 3 && !ballot.dip_ids.includes(dipId)) return false;
     busy.current = true;
     ballotVersion.current++;
     setBusyId(dipId);
@@ -110,8 +111,10 @@ export default function MultiDipVotePage() {
       setBallot(ballotResponse(data));
       setStatus(selected ? "Vote recorded 🎉" : "Vote removed.");
       void feed.current?.refresh();
+      return true;
     } catch (error) {
       setStatus(error instanceof Error ? error.message : "Could not record your vote. Please try again.");
+      return false;
     } finally {
       busy.current = false;
       setBusyId(null);
@@ -122,6 +125,10 @@ export default function MultiDipVotePage() {
   const top = dips.slice(0, 3);
   return (
     <main className="festival-page">
+      <DipVotePrompt dips={dips} loading={loading} busy={busyId !== null} votes={votes} status={status}
+        blocked={isTestingMode ? "Voting is disabled in this preview." : !ballot ? status ?? "Preparing your ballot…"
+          : !ballot.voting_open ? "Voting isn’t open yet." : null}
+        onVote={id => voteFor(id, true)}/>
       <div className="festival-container space-y-6">
         <header className="festival-page-heading mx-auto mb-10 max-w-2xl">
           <p className="festival-kicker mb-3">A taste of glory</p>

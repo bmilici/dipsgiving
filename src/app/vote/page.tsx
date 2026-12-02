@@ -16,6 +16,7 @@ import { useEventSettings } from "@/lib/eventSettings";
 import { isTestingMode } from "@/lib/testingMode";
 import { watchPublicDips, type PublicDipFeed } from "@/lib/rsvp/public-dips";
 import { isMultiDipEnabled } from "@/lib/rsvp/multi-dip-mode";
+import DipVotePrompt from "@/components/DipVotePrompt";
 import MultiDipVotePage from "@/components/MultiDipVotePage";
 
 type DipReg = {
@@ -132,6 +133,7 @@ function LegacyVotePage() {
   const eventSettings = useEventSettings();
 
   const year = useMemo(() => new Date().getFullYear(), []);
+  const [loading, setLoading] = useState(true);
   const [dips, setDips] = useState<DipReg[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
@@ -149,8 +151,9 @@ function LegacyVotePage() {
           (a, b) => (b.votes ?? 0) - (a.votes ?? 0) || a.dip_name.localeCompare(b.dip_name),
         );
         setDips(arr);
+        setLoading(false);
       },
-      () => setStatus("Could not load dips. Please refresh and try again."),
+      () => { setStatus("Could not load dips. Please refresh and try again."); setLoading(false); },
     );
     dipFeed.current = feed;
     return () => { feed.close(); dipFeed.current = null; };
@@ -180,7 +183,7 @@ function LegacyVotePage() {
     return () => unsub();
   }, [db, authReady, auth, year]);
 
-  async function voteFor(dipId: string) {
+  async function voteFor(dipId: string, addOnly = false) {
     setStatus(null);
     setBusyId(dipId);
 
@@ -195,12 +198,13 @@ function LegacyVotePage() {
       const userVoteRef = doc(db, "userVotes", voteDocId);
       const dipRef = doc(db, "registrations", dipId);
 
-      await runTransaction(db, async (tx) => {
+      const recorded = await runTransaction(db, async (tx) => {
         const userSnap = await tx.get(userVoteRef);
 
         const dipIds = userSnap.exists() ? readDipIds(userSnap.data()) : [];
 
         const alreadyVoted = dipIds.includes(dipId);
+        if (alreadyVoted && addOnly) return true;
         if (!alreadyVoted && dipIds.length >= 3) {
           throw new Error("You’ve already used all 3 votes.");
         }
@@ -221,13 +225,16 @@ function LegacyVotePage() {
         );
 
         tx.update(dipRef, { votes: increment(alreadyVoted ? -1 : 1) });
+        return !alreadyVoted;
       });
 
-      setStatus(myVotes.includes(dipId) ? "Vote removed." : "Vote recorded 🎉");
+      setStatus(recorded ? "Vote recorded 🎉" : "Vote removed.");
       void dipFeed.current?.refresh();
+      return true;
     } catch (e: unknown) {
       console.error(e);
       setStatus(e instanceof Error ? e.message : "Could not record vote.");
+      return false;
     } finally {
       setBusyId(null);
     }
@@ -240,6 +247,10 @@ function LegacyVotePage() {
 
   return (
     <main className="festival-page">
+      <DipVotePrompt dips={dips} loading={loading} busy={busyId !== null} votes={myVotes} status={status}
+        blocked={isTestingMode ? "Voting is disabled in this preview." : !authReady ? "Preparing your ballot…"
+          : !votingOpen ? "Voting isn’t open yet." : null}
+        onVote={id => voteFor(id, true)}/>
       <div className="festival-container space-y-6">
         <header className="festival-page-heading mx-auto mb-10 max-w-2xl">
           <p className="festival-kicker mb-3">A taste of glory</p>

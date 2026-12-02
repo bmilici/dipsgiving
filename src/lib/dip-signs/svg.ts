@@ -14,9 +14,11 @@ function document(width: number, height: number, content: string) {
 }
 
 // Put each row of adjacent QR modules into a single closed filled run.
-function qrPath() {
+function qrPath(dipId: string) {
   const code = createQrCode(0, "M");
-  code.addData(VOTING_URL);
+  const url = new URL(VOTING_URL);
+  url.searchParams.set("dip", dipId);
+  code.addData(url.href);
   code.make();
   const size = code.getModuleCount();
   const paths: string[] = [];
@@ -33,8 +35,6 @@ function qrPath() {
   const y = 37 + QUIET_MODULES * moduleSize;
   return `<path fill="${ENGRAVE}" transform="translate(${x} ${y}) scale(${moduleSize})" d="${paths.join("")}"/>`;
 }
-
-let qr: string | undefined;
 
 function nameLines(name: string) {
   const text = name.trim().replace(/\s+/g, " ");
@@ -53,11 +53,10 @@ function signContent(dip: DipSign, stock: number) {
     { line: "Dipsgiving", x: 50, y: 15, fontSize: 9 },
     ...lines.map((line, i) => ({ line, x: 50, y: 25 + i * 7, fontSize })),
   ], ENGRAVE).elements;
-  qr ??= qrPath();
   const tabLeft = (SIGN_WIDTH_MM - TAB_WIDTH_MM) / 2;
   const tabRight = tabLeft + TAB_WIDTH_MM;
   const outline = `<path d="M0 0H${SIGN_WIDTH_MM}V${SIGN_HEIGHT_MM}H${tabRight}v${stock}H${tabLeft}v-${stock}H0Z" fill="none" stroke="${CUT}" stroke-width=".1"/>`;
-  return lettering + qr + outline;
+  return lettering + qrPath(dip.id) + outline;
 }
 
 function baseContent(stock: number) {
